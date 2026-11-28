@@ -11,6 +11,12 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "me-dio-picker",
         options,
-        Box::new(|cc| Ok(Box::new(mdp::App::new(cc)))),
+        Box::new(|cc| {
+            Ok(Box::new(mdp::App::new(
+                cc,
+                mdp_core::library::default_dir(),
+                mdp_core::preview::default_cache_dir(),
+            )))
+        }),
     )
 }

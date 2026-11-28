@@ -5,6 +5,7 @@ The default view, shown when the app opens.
 ## Layout
 
 - Masonry grid: each item keeps its aspect ratio and fills the column width. No cropping.
+- Order: newest first (by date added; until import exists, the file's modification time).
 - Tiles show the media only. The name appears in a tooltip on hover or focus (with the folder when the name repeats).
 - Every visible item animates. Videos play muted on a loop.
 - Virtualized scrolling is mandatory (frame drops with ~200 rendered GIFs are real, especially on mobile).

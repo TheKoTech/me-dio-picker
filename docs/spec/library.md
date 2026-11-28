@@ -3,6 +3,7 @@
 ## Folder
 
 - One library ("gallery") per install: a self-contained folder, default `~/Pictures/Me Dio Gallery/`. For the MVP the path comes from a config file (or is hardcoded).
+- If the folder doesn't exist on startup, it is created silently and the gallery shows that it is empty.
 - Everything the app knows (index, tags, URLs, stats) lives **inside** the library folder, so copying or moving the folder moves the whole library.
 - The library may contain **subfolders** (Obsidian model: one vault with folders, tags work across all of them). MVP: subfolders are scanned and their items shown, but there is no folder UI yet (see [future.md](future.md)). The code already stores each item's folder and takes a search scope, which is always "All" for now.
 

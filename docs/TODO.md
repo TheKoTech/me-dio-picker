@@ -4,9 +4,9 @@ Product spec is settled in [spec/](spec/README.md). Technical items are the agen
 
 ## Tech research
 - [ ] Clipboard: copy file (stays animated) vs image data; read file / image / URL; Wayland ownership (data dies with the process; matters for `--single`)
-- [ ] Media decoding: `image` / `gif` crates for animation; video via ffmpeg, GStreamer or libmpv, considering licensing (GPL-3.0 project), bundling and Android
-- [ ] Preview cache: the spike used per-frame QOI at tile size (about 0.85 MB per GIF); decide the final format, location inside the library, invalidation, and how many frames stay resident in GPU memory
-- [ ] Index storage inside the library folder: SQLite (FTS) vs a plain JSON/TOML index; how it stays in sync with the startup scan
+- [ ] Video decoding: ffmpeg, GStreamer or libmpv, considering licensing (GPL-3.0 project), bundling and Android (images are settled, see DECISIONS)
+- [ ] Preview cache cleanup: entries for edited or deleted files are never removed; also measure GPU memory with large animations
+- [ ] Index storage inside the library folder (a hidden folder, which the scan already skips): SQLite (FTS) vs a plain JSON/TOML index; how it stays in sync with the startup scan
 - [ ] Fuzzy search crate (e.g. `nucleo`, `fuzzy-matcher`)
 - [ ] HTTP + URL resolution: reqwest; Tenor page → media URL (API key vs scraping), Discord CDN links
 - [ ] Hashing for dedupe: blake3

@@ -41,9 +41,39 @@
     {
       "id": "feat-005",
       "name": "Library scan and gallery grid",
-      "description": "Scan the library folder recursively (docs/spec/library.md), show items in the virtualized animated masonry grid with the preview cache and pixel widgets ported properly from the spike (docs/spec/gallery.md layout)",
+      "description": "Scan the library folder recursively (docs/spec/library.md), show image items in the virtualized animated masonry grid with the preview cache and pixel widgets ported from the spike (docs/spec/gallery.md layout). Video playback is feat-006.",
       "dependencies": [
         "feat-004"
+      ],
+      "status": "done",
+      "evidence": "2026-11-28 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK (e2e gallery.rs + startup.rs, core library.rs + preview.rs; gallery labels and scan order tests checked to fail when their rule is broken). Scan of 20k files: 38 ms warm. Not yet looked at in a real window by the user."
+    },
+    {
+      "id": "feat-006",
+      "name": "Video tiles",
+      "description": "Decode MP4/WebM previews (muted, looping) for the grid; choose the decoder (docs/TODO.md)",
+      "dependencies": [
+        "feat-005"
+      ],
+      "status": "not-started",
+      "evidence": ""
+    },
+    {
+      "id": "feat-007",
+      "name": "Fuzzy search",
+      "description": "Filter the grid by fuzzy match on names (tags once the index exists); empty search shows everything (docs/spec/gallery.md#search)",
+      "dependencies": [
+        "feat-005"
+      ],
+      "status": "not-started",
+      "evidence": ""
+    },
+    {
+      "id": "feat-008",
+      "name": "Copy actions and grid keyboard",
+      "description": "Click/Enter copies the file, Shift copies the URL, 'Copied' feedback, Tab/arrow focus with tooltip on focus (docs/spec/gallery.md#actions, #keyboard)",
+      "dependencies": [
+        "feat-005"
       ],
       "status": "not-started",
       "evidence": ""

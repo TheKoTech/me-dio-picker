@@ -3,3 +3,5 @@
 //! Why the split: docs/DECISIONS.md, "GUI stack is egui + eframe".
 
 pub mod library;
+pub mod media;
+pub mod preview;

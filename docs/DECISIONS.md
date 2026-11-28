@@ -2,6 +2,15 @@
 
 Agent-made technical and architectural choices; the user may override any of them. Entry format: what was chosen, why, what was rejected. Newest first. Split into `docs/decisions/<topic>.md` when this file grows.
 
+## 2026-11-28: library scan and gallery grid (feat-005)
+
+- **Scan:** `mdp_core::library::open` creates the folder if missing, then walks it recursively on a background thread (the window shows at once). Supported files by extension; hidden entries (`.name`) are skipped so the app can keep its own data in a hidden folder inside the library later. Image sizes come from file headers (`image::ImageReader::into_dimensions`). 20k files scan in about 38 ms with a warm disk cache (`cargo run --release -p mdp-core --example scan -- DIR`). No index yet: nothing to store until tags and import exist; "date added" is the file modification time for now.
+- **Decoding:** the `image` crate (gif, png, jpeg, webp features; pure Rust, no system libraries, works on Android). Animated GIF and WebP decode to composited frames; APNG shows its first frame. Video is not decoded yet (separate feature): video tiles are square placeholders.
+- **Preview cache:** downscaled frames per tile size, QOI per frame in one file, under the OS cache folder (`~/.cache/me-dio-picker/previews`), keyed by path, mtime, file length and pixel size, with a format version in the file name. Not inside the library, against the "everything inside the library" rule, because previews are derived data that can be rebuilt (about 0.85 MB per GIF would bloat a copied library by GBs). Stale entries are not cleaned up yet (TODO).
+- **Pipeline:** 2 decode threads at nice 19; jobs for tiles that scrolled away are skipped; only tiles within half a screen of the viewport hold textures; at most 6 previews are uploaded per frame; the app repaints only when the next animation frame is due. Same numbers as the spike (DECISIONS, GUI stack entry).
+- **Layout:** fixed 64-point columns with 6-point gaps (spike values), as many columns as fit. Tiles are labelled for accessibility with the tooltip text, so e2e tests find them by name.
+- **Rejected:** decoding with ffmpeg for images too (system dependency for the common case); per-item thumbnails at one fixed size (blurry or wasteful on other zoom levels); storing previews in the library.
+
 ## 2026-11-28: workspace layout and verification
 
 - **Chosen:** a Cargo workspace with `crates/core` (`mdp-core`, no UI dependencies) and `crates/app` (`mdp`: library plus binary, so `egui_kittest` tests drive the real `App`). `spikes/` is excluded from the workspace. Gate: `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`. End-to-end tests use headless `egui_kittest` queries by accessible name.

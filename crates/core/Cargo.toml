@@ -9,3 +9,11 @@ publish.workspace = true
 
 [dependencies]
 directories.workspace = true
+image.workspace = true
+qoi.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
