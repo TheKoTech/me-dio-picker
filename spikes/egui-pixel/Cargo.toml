@@ -1,0 +1,14 @@
+[package]
+name = "egui-pixel-spike"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "GPL-3.0-or-later"
+
+# Throwaway spike: can egui render the pixel UI and an animated masonry grid fast enough?
+[dependencies]
+eframe = "0.37"
+image = { version = "0.25", default-features = false, features = ["gif", "webp"] }
+
+[profile.release]
+debug = 1
