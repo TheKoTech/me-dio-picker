@@ -25,7 +25,7 @@ The default view, shown when the app opens.
 |---|---|
 | Click / Enter | Copy the **file** to the clipboard |
 | Shift+click / Shift+Enter | Copy the **hosting URL**; unavailable when the item has none |
-| Edit button on the tile (visible on hover/focus), right-click, `E` | Open the editor ([editor.md](editor.md)) |
+| Edit button on the tile (visible on hover/focus), right-click, `E` | Open the editor ([editor.md](editor.md)); not built yet |
 
 - After a copy, the tile briefly shows "Copied" (or an error) in place. No separate toast in the MVP.
 - No auto-paste in the MVP (it comes with `--single` mode, see [future.md](future.md)).

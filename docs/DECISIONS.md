@@ -2,6 +2,15 @@
 
 Agent-made technical and architectural choices; the user may override any of them. Entry format: what was chosen, why, what was rejected. Newest first. Split into `docs/decisions/<topic>.md` when this file grows.
 
+## 2026-11-28: copy actions (feat-008)
+
+- **Copy file:** `arboard` (already pulled in by eframe), `Set::file_list`, which on Wayland offers the file as `text/uri-list` through the data-control protocol, like a file manager's copy. Pasting keeps the original file, so GIFs stay animated; image data (`image/png`) would arrive as a still frame. Clipboard data is served by a thread of the app, so it disappears when `mdp` exits (fine while the app stays open; `--single` mode will need a forked server, see TODO).
+- **Seam:** a `mdp_core::clipboard::Clipboard` trait passed into `mdp::App::new`; e2e tests pass a recording fake and never touch the user's real clipboard.
+- **Keyboard:** the grid is one Tab stop (roving focus: only the current tile is focusable, others sense clicks only); arrows move up/down within a column and left/right to the vertically closest tile in the next column; the focused tile locks arrow keys so egui's own focus movement stays out. Enter arrives as egui's keyboard click. The current tile is always laid out, even off-screen, so it keeps focus while scrolling.
+- **Shift (URL):** shows "No URL" until hosting URLs exist (they come with the index).
+- **Feedback:** "Copied" / "No URL" / "Copy failed" as a real label on the tile for 1 s, so screen readers and tests see it; failures also go to stderr.
+- **Rejected:** `wl-clipboard-rs` directly (one more direct dependency for the same thing); offering image bytes as well (receivers may prefer them and lose the animation); spawning `wl-copy` (runtime dependency).
+
 ## 2026-11-28: library scan and gallery grid (feat-005)
 
 - **Scan:** `mdp_core::library::open` creates the folder if missing, then walks it recursively on a background thread (the window shows at once). Supported files by extension; hidden entries (`.name`) are skipped so the app can keep its own data in a hidden folder inside the library later. Image sizes come from file headers (`image::ImageReader::into_dimensions`). 20k files scan in about 38 ms with a warm disk cache (`cargo run --release -p mdp-core --example scan -- DIR`). No index yet: nothing to store until tags and import exist; "date added" is the file modification time for now.

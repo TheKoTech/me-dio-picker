@@ -71,12 +71,12 @@
     {
       "id": "feat-008",
       "name": "Copy actions and grid keyboard",
-      "description": "Click/Enter copies the file, Shift copies the URL, 'Copied' feedback, Tab/arrow focus with tooltip on focus (docs/spec/gallery.md#actions, #keyboard)",
+      "description": "Click/Enter copies the file, Shift copies the URL, 'Copied' feedback, Tab/arrow focus with tooltip on focus (docs/spec/gallery.md#actions, #keyboard). Editor shortcuts wait for the editor.",
       "dependencies": [
         "feat-005"
       ],
-      "status": "not-started",
-      "evidence": ""
+      "status": "done",
+      "evidence": "2026-11-28 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK (new e2e tests/copy.rs: click copies, Shift+click without URL, Tab into grid, Enter copies, arrows move focus, Shift+Tab back; arrow test checked to fail when navigation is broken). Real clipboard paste into Discord not yet verified by the user."
     }
   ]
 }

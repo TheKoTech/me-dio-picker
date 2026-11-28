@@ -1846,6 +1846,7 @@ dependencies = [
 name = "mdp-core"
 version = "0.1.0"
 dependencies = [
+ "arboard",
  "directories",
  "image",
  "libc",

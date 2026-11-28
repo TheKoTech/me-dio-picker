@@ -2,6 +2,7 @@
 //! The egui app (`crates/app`) and future frontends (Android) sit on top of it.
 //! Why the split: docs/DECISIONS.md, "GUI stack is egui + eframe".
 
+pub mod clipboard;
 pub mod library;
 pub mod media;
 pub mod preview;

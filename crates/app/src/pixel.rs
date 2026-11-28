@@ -51,3 +51,17 @@ pub fn stepped_fill(p: &Painter, r: Rect, n: f32, c: Color32) {
     }
     px(p, x0, y0 + n, x1 - x0, y1 - y0 - 2.0 * n, c);
 }
+
+/// Corner brackets just outside `r` (focus indicator).
+pub fn brackets(p: &Painter, r: Rect, arm: f32, c: Color32) {
+    let r = r.expand(2.0);
+    let (x0, y0, x1, y1) = (r.min.x, r.min.y, r.max.x, r.max.y);
+    px(p, x0, y0, arm, 1.0, c);
+    px(p, x0, y0, 1.0, arm, c);
+    px(p, x1 - arm, y0, arm, 1.0, c);
+    px(p, x1 - 1.0, y0, 1.0, arm, c);
+    px(p, x0, y1 - 1.0, arm, 1.0, c);
+    px(p, x0, y1 - arm, 1.0, arm, c);
+    px(p, x1 - arm, y1 - 1.0, arm, 1.0, c);
+    px(p, x1 - 1.0, y1 - arm, 1.0, arm, c);
+}

@@ -3,6 +3,7 @@
 use crate::gallery::Gallery;
 use crate::{pixel, theme};
 use eframe::egui::{self, Rect, vec2};
+use mdp_core::clipboard::Clipboard;
 use mdp_core::library::{self, Item};
 use std::path::PathBuf;
 use std::sync::mpsc;
@@ -10,7 +11,7 @@ use std::sync::mpsc;
 enum Library {
     /// The startup scan runs on a background thread so the window shows at once.
     Scanning(mpsc::Receiver<std::io::Result<Vec<Item>>>),
-    Ready(Gallery),
+    Ready(Box<Gallery>),
     Failed(String),
 }
 
@@ -19,15 +20,18 @@ pub struct App {
     focus_search: bool,
     library_dir: Option<PathBuf>,
     cache_dir: Option<PathBuf>,
+    clipboard: Box<dyn Clipboard>,
     library: Library,
 }
 
 impl App {
-    /// `library_dir` is created when missing; `cache_dir` holds preview frames (`None` disables the cache).
+    /// `library_dir` is created when missing; `cache_dir` holds preview frames (`None` disables the cache);
+    /// copy actions go to `clipboard`.
     pub fn new(
         cc: &eframe::CreationContext,
         library_dir: Option<PathBuf>,
         cache_dir: Option<PathBuf>,
+        clipboard: Box<dyn Clipboard>,
     ) -> Self {
         theme::apply(&cc.egui_ctx);
         let library = match &library_dir {
@@ -47,6 +51,7 @@ impl App {
             focus_search: true,
             library_dir,
             cache_dir,
+            clipboard,
             library,
         }
     }
@@ -57,7 +62,9 @@ impl App {
         };
         self.library = match rx.try_recv() {
             Err(mpsc::TryRecvError::Empty) => return,
-            Ok(Ok(items)) => Library::Ready(Gallery::new(ctx, items, self.cache_dir.clone())),
+            Ok(Ok(items)) => {
+                Library::Ready(Box::new(Gallery::new(ctx, items, self.cache_dir.clone())))
+            }
             Ok(Err(e)) => Library::Failed(format!("Can't open the library: {e}")),
             Err(mpsc::TryRecvError::Disconnected) => Library::Failed("Library scan crashed".into()),
         };
@@ -111,7 +118,7 @@ impl eframe::App for App {
                     ui.colored_label(theme::DIM, status);
                 }
                 if let Library::Ready(gallery) = &mut self.library {
-                    gallery.show(ui);
+                    gallery.show(ui, self.clipboard.as_mut());
                 }
             });
     }

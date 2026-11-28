@@ -1,13 +1,13 @@
 //! End-to-end: what the user sees and can do right after `mdp` starts. Spec: docs/spec/gallery.md.
 
-use egui_kittest::Harness;
+mod common;
+
 use egui_kittest::kittest::Queryable;
 
 #[test]
 fn typing_right_after_start_goes_into_the_search_box() {
     let tmp = tempfile::tempdir().unwrap();
-    let library = tmp.path().join("library");
-    let mut harness = Harness::new_eframe(|cc| mdp::App::new(cc, Some(library), None));
+    let mut harness = common::start(tmp.path().join("library"), Default::default());
     harness.run();
 
     // Section: the search box has focus without any click

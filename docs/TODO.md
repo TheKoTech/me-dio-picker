@@ -3,7 +3,7 @@
 Product spec is settled in [spec/](spec/README.md). Technical items are the agent's to decide and record in [DECISIONS.md](DECISIONS.md), except the GUI stack, which the user confirms.
 
 ## Tech research
-- [ ] Clipboard: copy file (stays animated) vs image data; read file / image / URL; Wayland ownership (data dies with the process; matters for `--single`)
+- [ ] Clipboard: does Discord (and the browser) accept the `text/uri-list` file copy? Reading file / image / URL for import; serving data after exit for `--single`
 - [ ] Video decoding: ffmpeg, GStreamer or libmpv, considering licensing (GPL-3.0 project), bundling and Android (images are settled, see DECISIONS)
 - [ ] Preview cache cleanup: entries for edited or deleted files are never removed; also measure GPU memory with large animations
 - [ ] Index storage inside the library folder (a hidden folder, which the scan already skips): SQLite (FTS) vs a plain JSON/TOML index; how it stays in sync with the startup scan
