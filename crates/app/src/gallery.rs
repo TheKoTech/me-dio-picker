@@ -58,6 +58,8 @@ pub struct Gallery {
     current: Option<usize>,
     /// Arrow keys picked a new current tile; focus it once it is drawn.
     focus_pending: bool,
+    /// Remembered horizontal line for left/right moves (see [`step`]).
+    line: Option<Line>,
     flash: Option<Flash>,
 }
 
@@ -75,6 +77,7 @@ impl Gallery {
             clock: Instant::now(),
             current: None,
             focus_pending: false,
+            line: None,
             flash: None,
         }
     }
@@ -164,8 +167,11 @@ impl Gallery {
                 Key::ArrowRight,
             ];
             let pressed = ui.input(|inp| arrows.into_iter().find(|k| inp.key_pressed(*k)));
-            if let Some(next) = pressed.and_then(|key| neighbour(&self.layout, i, key)) {
+            if let Some((next, line)) =
+                pressed.and_then(|key| step(&self.layout, i, key, self.line))
+            {
                 self.current = Some(next);
+                self.line = line;
                 self.focus_pending = true;
                 ui.ctx().request_repaint();
             }
@@ -358,34 +364,67 @@ fn masonry(sizes: impl Iterator<Item = Option<[u32; 2]>>, width: f32) -> (Vec<Re
     (layout, heights.iter().copied().fold(0.0, f32::max))
 }
 
-/// The tile an arrow key moves to from tile `i`. Up/down: the next tile in the same column.
-/// Left/right: in the next column, the topmost tile beside this one (vertically overlapping),
-/// else the vertically closest tile.
-fn neighbour(layout: &[Rect], i: usize, key: Key) -> Option<usize> {
-    let r = layout[i];
+/// A horizontal line (content y) that left/right moves follow, and the tile it was last used on.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Line {
+    tile: usize,
+    y: f32,
+}
+
+/// Where an arrow key moves from tile `from`, and the line to remember afterwards.
+/// Spec: docs/spec/gallery.md#keyboard.
+///
+/// - Up/down: the next tile in the same column. This drops the line.
+/// - Left/right: the tile in the next column that crosses the line, else the closest one.
+///   The line is the top edge of the tile where the last up/down move, click or Tab
+///   landed; it is kept across left/right moves only (it belongs to the tile it led to),
+///   so going back and forth never drifts.
+fn step(
+    layout: &[Rect],
+    from: usize,
+    key: Key,
+    line: Option<Line>,
+) -> Option<(usize, Option<Line>)> {
+    let r = layout[from];
     let col = |r: &Rect| (r.min.x / (COL + GAP)).round() as i32;
-    let others = layout.iter().enumerate().filter(|&(j, _)| j != i);
-    let found = match key {
-        Key::ArrowUp => others
-            .filter(|(_, o)| col(o) == col(&r) && o.min.y < r.min.y)
-            .max_by(|a, b| a.1.min.y.total_cmp(&b.1.min.y)),
-        Key::ArrowDown => others
-            .filter(|(_, o)| col(o) == col(&r) && o.min.y > r.min.y)
-            .min_by(|a, b| a.1.min.y.total_cmp(&b.1.min.y)),
-        _ => {
-            let target = col(&r) + if key == Key::ArrowLeft { -1 } else { 1 };
-            let column: Vec<_> = others.filter(|(_, o)| col(o) == target).collect();
-            let beside = |o: &Rect| o.min.y < r.max.y && o.max.y > r.min.y;
-            let dist = |o: &Rect| (o.center().y - r.center().y).abs();
-            column
-                .iter()
-                .filter(|(_, o)| beside(o))
-                .min_by(|a, b| a.1.min.y.total_cmp(&b.1.min.y))
-                .or_else(|| column.iter().min_by(|a, b| dist(a.1).total_cmp(&dist(b.1))))
-                .copied()
-        }
+    let others = layout.iter().enumerate().filter(|&(j, _)| j != from);
+    let vertical = |down: bool| {
+        others
+            .clone()
+            .filter(|(_, o)| col(o) == col(&r) && (o.min.y > r.min.y) == down)
+            .min_by(|a, b| {
+                let (a, b) = (a.1.min.y, b.1.min.y);
+                if down {
+                    a.total_cmp(&b)
+                } else {
+                    b.total_cmp(&a)
+                }
+            })
+            .map(|(j, _)| (j, None))
     };
-    found.map(|(j, _)| j)
+    match key {
+        Key::ArrowDown => vertical(true),
+        Key::ArrowUp => vertical(false),
+        _ => {
+            let y = line.filter(|l| l.tile == from).map_or(r.min.y, |l| l.y);
+            let target = col(&r) + if key == Key::ArrowLeft { -1 } else { 1 };
+            // A gap belongs to the tile below it, so a line at a tile's top edge
+            // never picks the tile that ends just above it.
+            let distance = |o: &Rect| {
+                if y < o.min.y - GAP {
+                    o.min.y - GAP - y
+                } else if y >= o.max.y {
+                    y - o.max.y
+                } else {
+                    0.0
+                }
+            };
+            others
+                .filter(|(_, o)| col(o) == target)
+                .min_by(|a, b| distance(a.1).total_cmp(&distance(b.1)))
+                .map(|(j, _)| (j, Some(Line { tile: j, y })))
+        }
+    }
 }
 
 /// The frame showing at `now` on a looping clock, and how long it stays (`None` for a still image).
@@ -440,16 +479,44 @@ mod tests {
     /// 7 8
     /// ```
     fn tall_beside_short() -> Vec<Rect> {
-        let short = Some([64, 8]); // the minimum tile height
-        let tall = Some([64, 5 * 8 + 4 * GAP as u32]); // exactly as high as five short tiles
-        let sizes = [tall, short, short, short, short, short, short, short];
-        let (layout, _) = masonry(sizes.into_iter(), 2.0 * COL + GAP);
-        layout
+        grid(&[5, 1, 1, 1, 1, 1, 1, 1])
     }
 
-    /// Item number as drawn (1-based) after pressing `key` on item `from`.
+    /// Two columns of staggered tiles:
+    /// ```text
+    /// 1 2
+    /// 1 3
+    /// 4 3
+    /// 4 5
+    /// 6 5
+    /// ```
+    fn staggered() -> Vec<Rect> {
+        grid(&[2, 1, 2, 2, 2, 1])
+    }
+
+    /// Two columns, built by `masonry` from tile heights in short units (`short_tiles` per tile).
+    fn grid(short_tiles: &[u32]) -> Vec<Rect> {
+        let sizes = short_tiles
+            .iter()
+            .map(|&n| Some([64, n * 8 + (n - 1) * GAP as u32]));
+        masonry(sizes, 2.0 * COL + GAP).0
+    }
+
+    /// Item number as drawn (1-based) after pressing `key` on item `from`, with no remembered line.
     fn press(layout: &[Rect], from: usize, key: Key) -> Option<usize> {
-        neighbour(layout, from - 1, key).map(|i| i + 1)
+        step(layout, from - 1, key, None).map(|(i, _)| i + 1)
+    }
+
+    /// Item numbers (1-based) visited by pressing `keys` in turn from item `from`.
+    fn walk(layout: &[Rect], from: usize, keys: &[Key]) -> Vec<usize> {
+        let (mut at, mut line, mut visited) = (from - 1, None, vec![]);
+        for &key in keys {
+            if let Some((next, next_line)) = step(layout, at, key, line) {
+                (at, line) = (next, next_line);
+            }
+            visited.push(at + 1);
+        }
+        visited
     }
 
     #[test]
@@ -491,5 +558,35 @@ mod tests {
         assert_eq!(press(&layout, 6, Key::ArrowDown), Some(8), "down from 6");
         assert_eq!(press(&layout, 3, Key::ArrowUp), Some(2), "up from 3");
         assert_eq!(press(&layout, 2, Key::ArrowUp), None, "up from the top row");
+    }
+
+    #[test]
+    fn masonry_staggers_tiles_of_two_rows() {
+        let column = |r: &Rect| if r.min.x == 0.0 { 1 } else { 2 };
+        let columns: Vec<_> = staggered().iter().map(column).collect();
+        assert_eq!(
+            columns,
+            [1, 2, 2, 1, 2, 1],
+            "items landed in the wrong columns"
+        );
+    }
+
+    #[test]
+    fn going_left_and_right_repeatedly_stays_in_place() {
+        use Key::{ArrowLeft as L, ArrowRight as R};
+        assert_eq!(
+            walk(&staggered(), 6, &[R, L, R, L, R, L]),
+            [5, 6, 5, 6, 5, 6]
+        );
+        assert_eq!(walk(&tall_beside_short(), 5, &[L, R, L, R]), [1, 5, 1, 5]);
+    }
+
+    #[test]
+    fn moving_up_or_down_sets_a_new_line_for_sideways_moves() {
+        use Key::{ArrowDown as D, ArrowLeft as L, ArrowRight as R};
+        // From 5 the line is 5's top: left goes to the tall 1. Down to 6 moves the line there.
+        assert_eq!(walk(&tall_beside_short(), 5, &[L, R, D, L]), [1, 5, 6, 1]);
+        // In the staggered grid: 2 -> down 3 -> left lands on 1 (3's top crosses 1), right back on 3.
+        assert_eq!(walk(&staggered(), 2, &[D, L, R]), [3, 1, 3]);
     }
 }
