@@ -44,12 +44,7 @@
 - [ ] Packaging: cargo-dist, AppImage/Flatpak/deb, MSI, dmg; autostart on login
 
 ## Harness / project setup
-- [ ] Fix the `workstation` MCP connection (it failed this session); confirm the workstation has a Rust toolchain and the GUI/system libs
-- [ ] `git init` + remote, branch policy, commit message convention and language
-- [ ] Canonical agent file: `AGENTS.md` (as in survey-frontend) vs `CLAUDE.md`; symlink one to the other?
-- [ ] Go through `../survey-frontend` conventions one by one with the user (adopt / adapt / drop): work-folder layout, `task-workflow` PLAN/PROGRESS, `backup-harness.py`, handoff rules
-- [ ] Likely irrelevant, but confirm: Angular/Nx, OpenAPI refetch, internet demo, Taiga UI, MR templates, Russian team artefacts, `maxim-commit`
-- [ ] Verification gate commands: `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo build`, `cargo test`; test policy (survey forbids tests unless asked, so keep that?)
-- [ ] How the agent sees the running GUI: screenshots on the workstation, `run` skill, egui_kittest or similar headless UI tests
-- [ ] Rust code-style skill/rules (equivalent of `angular-codestyle`)
+- [ ] Verification gate commands (expected `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo build`, `cargo test`), once the stack is chosen
+- [ ] How the agent sees the running GUI: `grim` screenshots on the workstation, `run` skill, headless UI tests (egui_kittest or similar)
+- [ ] Rust code-style rules (clippy/rustfmt config, or a project skill if defaults aren't enough)
 - [ ] Workspace layout: single crate vs workspace (core library / storage / GUI split)

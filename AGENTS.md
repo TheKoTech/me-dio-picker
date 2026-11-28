@@ -1,0 +1,48 @@
+# me-dio-picker
+
+Desktop app in Rust, modelled on Discord's favourite-GIFs picker. It keeps a local library of GIFs, images and videos searchable by tag or alias. Clicking, selecting or dragging an item pastes or copies either the file or its hosting URL (Tenor or similar).
+
+**Status:** pre-code. No Cargo project, no GUI stack yet.
+
+This is a Bay-synced repository: load the `workstation` skill. Cargo, builds, tests and Git run on the workstation (Arch Linux, Hyprland/Wayland) through `workstation.exec` / `workstation.git`, never on the server copy.
+
+## Start here
+
+1. `workstation.info`, then `git log --oneline -5`.
+2. Read [docs/progress.md](docs/progress.md) (current state, next step) and [docs/feature_list.json](docs/feature_list.json) (feature status and evidence). Work on one feature at a time.
+3. Read what the feature touches: [docs/SPEC.md](docs/SPEC.md) for product behaviour, [docs/DECISIONS.md](docs/DECISIONS.md) for technical choices, [docs/TODO.md](docs/TODO.md) for open questions.
+
+## Who decides
+
+This repository is AI-first. The user is a JS/TS web developer, not a Rust developer.
+
+- **User decides:** product and UX behaviour, and the GUI stack (research it, recommend, wait for confirmation). Resolve gaps with the `grilling` skill; never fill product gaps by assumption.
+- **Agent decides:** everything else technical and architectural. Record each choice in `docs/DECISIONS.md` (choice, why, rejected options) so the user can override it later. No plan approval needed for technical work.
+
+## Working rules
+
+- Investigate first. Reuse existing source, then installed dependencies, then what the OS/environment provides.
+- Fix what you stumble on, even outside the current feature: bugs, unused code, refactors and simplifications. Mention them in the summary.
+- **Never lose user input.** State the user typed or chose survives navigation, dialogs, toggles and hiding. Example: text in the gallery search stays after opening an item's editor and closing it.
+- Tests: decide when they are worth it, following the project `testing` skill. Prefer integration/e2e tests over trivial unit tests.
+
+## Verification
+
+TODO: define once the stack is chosen (expected: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo build`, `cargo test`, run through `workstation.exec`). Until then there is nothing to run. Never claim a feature is done without recording the checks that ran, and their results, in `docs/feature_list.json` `evidence`.
+
+## Git
+
+Work directly on `master`. When a feature passes verification, commit without asking, using English Conventional Commits (`feat: …`, `fix: …`, `chore: …`). Never push; the user pushes.
+
+## Harness and docs upkeep
+
+The goal: at any point an agent can find what each part of the app is for, quickly, without reading one giant file.
+
+- `docs/TODO.md` holds only open questions. When one is settled, move it to `DECISIONS.md` (technical) or `SPEC.md` (product).
+- Split a doc into a folder when it grows past a few screens or mixes topics, e.g. `docs/SPEC.md` → `docs/spec/README.md` (index) + `docs/spec/<area>.md`. Update links here.
+- Each Rust module starts with a `//!` comment saying what it is for and linking to its spec or decision. Code says what; docs say why.
+- Keep this file short: routing and invariants only.
+
+## End of session
+
+Update `docs/progress.md` (state, verification results, exact next step) and `docs/feature_list.json`, and commit if checks pass. `~/.agents/projects/me-dio-picker/HANDOFF.md` only points here. If a Bay hook blocks edits or sync fails, follow the `workstation` skill's recovery procedure.
