@@ -2,7 +2,7 @@
 
 Rust app (`mdp`), modelled on Discord's favourite-GIFs picker. It keeps a self-contained library folder of GIFs, images and videos, searchable by name and tag. Clicking an item copies the file; Shift+click copies its hosting URL (Tenor or similar). Licence GPL-3.0-or-later.
 
-**Status:** pre-code. Product spec in [docs/spec/](docs/spec/README.md); stack is egui + eframe ([DECISIONS](docs/DECISIONS.md)); Cargo workspace in `crates/` (see Layout).
+**Status:** early development. Product spec in [docs/spec/](docs/spec/README.md); stack is egui + eframe ([DECISIONS](docs/DECISIONS.md)); Cargo workspace in `crates/` (see Layout).
 
 This is a Bay-synced repository: load the `workstation` skill. Cargo, builds, tests and Git run on the workstation (Arch Linux, Hyprland/Wayland) through `workstation.exec` / `workstation.git`, never on the server copy.
 
