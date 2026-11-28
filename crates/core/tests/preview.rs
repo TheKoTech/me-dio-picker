@@ -31,6 +31,26 @@ fn every_image_format_decodes_to_frames_of_the_tile_size() {
     }
 }
 
+#[test]
+fn videos_decode_their_first_seconds_at_a_fixed_rate() {
+    let rate = media::VIDEO_PREVIEW_FPS as usize;
+    let cases = [
+        ("wide.mp4", rate),                                       // 1 s
+        ("tall.webm", rate),                                      // 1 s
+        ("long.webm", media::VIDEO_PREVIEW_SECS as usize * rate), // 12 s at 60 fps, capped
+    ];
+    let delay = Duration::from_millis(1000 / media::VIDEO_PREVIEW_FPS as u64);
+    for (file, count) in cases {
+        let frames = media::decode_preview(&fixture(file), 6, 4).unwrap_or_default();
+        assert_eq!(frames.len(), count, "{file}: frame count");
+        for f in &frames {
+            assert_eq!(f.size, [6, 4], "{file}: frame size");
+            assert_eq!(f.rgba.len(), 6 * 4 * 4, "{file}: pixel bytes");
+            assert_eq!(f.delay, delay, "{file}: frame delay");
+        }
+    }
+}
+
 fn load_one(previews: &Previews, path: PathBuf) -> Loaded {
     previews.set_wanted(HashSet::from([7]));
     previews.request(7, path, 6, 4);

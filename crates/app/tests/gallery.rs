@@ -3,7 +3,8 @@
 mod common;
 
 use common::{FakeClipboard, place, settle, start, wait_for};
-use egui_kittest::kittest::Queryable;
+use eframe::egui::Role;
+use egui_kittest::kittest::{NodeT, Queryable};
 
 #[test]
 fn a_missing_library_folder_is_created_and_shown_empty() {
@@ -39,5 +40,45 @@ fn the_grid_shows_every_library_item_by_name() {
     );
 
     // Section: the grid settles once previews are loaded (animations repaint on a timer, not every frame)
+    settle(&mut harness);
+}
+
+#[test]
+fn video_tiles_have_the_shape_of_their_video() {
+    let tmp = tempfile::tempdir().unwrap();
+    let library = tmp.path().join("library");
+    place("wide.mp4", &library.join("wide.mp4"));
+    place("tall.webm", &library.join("tall.webm"));
+    let mut harness = start(library, FakeClipboard::default());
+    wait_for(&mut harness, "wide");
+    wait_for(&mut harness, "tall");
+
+    // Section: tiles follow the video's aspect ratio instead of a square placeholder
+    let size = |name: &str| {
+        let tile = harness.get_by_role_and_label(Role::Button, name);
+        let r = tile
+            .accesskit_node()
+            .bounding_box()
+            .expect("tile has no bounds");
+        (r.width(), r.height())
+    };
+    let (w, h) = size("wide");
+    assert!(
+        (w / h - 2.0).abs() < 0.1,
+        "wide.mp4 tile is {w}x{h}, not 2:1"
+    );
+    let (w, h) = size("tall");
+    assert!(
+        (h / w - 2.0).abs() < 0.1,
+        "tall.webm tile is {w}x{h}, not 1:2"
+    );
+
+    // Section: no ffmpeg warning when ffmpeg is installed
+    assert!(
+        harness
+            .query_by_label("Install ffmpeg to play videos")
+            .is_none(),
+        "ffmpeg warning shown although ffmpeg is installed"
+    );
     settle(&mut harness);
 }

@@ -12,6 +12,7 @@ use eframe::egui::{
 };
 use mdp_core::clipboard::Clipboard;
 use mdp_core::library::Item;
+use mdp_core::media;
 use mdp_core::preview::Previews;
 use mdp_core::search;
 use std::collections::{HashMap, HashSet};
@@ -70,6 +71,8 @@ pub struct Gallery {
     /// Remembered horizontal line for left/right moves (see [`step`]).
     line: Option<Line>,
     flash: Option<Flash>,
+    /// The library has videos but ffmpeg, which decodes them, is missing.
+    needs_ffmpeg: bool,
 }
 
 impl Gallery {
@@ -89,6 +92,10 @@ impl Gallery {
                 .collect(),
             query: String::new(),
             shown: (0..items.len()).collect(),
+            needs_ffmpeg: items
+                .iter()
+                .any(|item| media::kind(&item.path) == Some(media::Kind::Video))
+                && !media::ffmpeg_available(),
             items,
             layout: Vec::new(),
             layout_width: None,
@@ -105,6 +112,10 @@ impl Gallery {
 
     pub fn is_empty(&self) -> bool {
         self.items.is_empty()
+    }
+
+    pub fn needs_ffmpeg(&self) -> bool {
+        self.needs_ffmpeg
     }
 
     pub fn show(&mut self, ui: &mut egui::Ui, query: &str, clipboard: &mut dyn Clipboard) {

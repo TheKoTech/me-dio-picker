@@ -11,6 +11,7 @@ publish.workspace = true
 arboard.workspace = true
 directories.workspace = true
 image.workspace = true
+nom-exif.workspace = true
 qoi.workspace = true
 strsim.workspace = true
 

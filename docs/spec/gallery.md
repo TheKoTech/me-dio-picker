@@ -7,7 +7,8 @@ The default view, shown when the app opens.
 - Masonry grid: each item keeps its aspect ratio and fills the column width. No cropping.
 - Order: newest first (by date added; until import exists, the file's modification time).
 - Tiles show the media only. The name appears in a tooltip on hover or focus (with the folder when the name repeats).
-- Every visible item animates. Videos play muted on a loop.
+- Every visible item animates. Videos play muted on a loop; the grid loops at most their first 10 seconds, at up to 30 fps (copying always copies the whole file).
+- Video tiles look like image tiles (no badge). Unplayable videos show the "?" placeholder; when the library has videos and ffmpeg is not installed, a line under the search box says "Install ffmpeg to play videos". The user will provide a video icon for the placeholder later.
 - Virtualized scrolling is mandatory (frame drops with ~200 rendered GIFs are real, especially on mobile).
 - Missing files show a "missing image" placeholder (see [library.md](library.md#scanning)).
 - No folder sidebar in the MVP.

@@ -51,12 +51,12 @@
     {
       "id": "feat-006",
       "name": "Video tiles",
-      "description": "Decode MP4/WebM previews (muted, looping) for the grid; choose the decoder (docs/TODO.md)",
+      "description": "Decode MP4/WebM previews (muted, looping, first 10 s at 30 fps) for the grid via the ffmpeg program; tile shape from file headers; install hint when ffmpeg is missing (docs/spec/gallery.md#layout)",
       "dependencies": [
         "feat-005"
       ],
-      "status": "not-started",
-      "evidence": ""
+      "status": "done",
+      "evidence": "2026-11-28 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK (core preview: video frame count, size, delay, 10 s cap on a 12 s 60 fps clip; core library: video sizes from headers, broken video has none; e2e gallery: video tiles keep 2:1 and 1:2 shapes; e2e no_ffmpeg: install hint with empty PATH; shape and hint tests checked to fail without their code). Not yet seen by the user (their library has no videos)."
     },
     {
       "id": "feat-007",

@@ -29,7 +29,7 @@ pub struct Item {
     pub folder: PathBuf,
     /// Stands in for "date added" until the index exists.
     pub modified: SystemTime,
-    /// Pixel size; `None` when it can't be read (videos for now, broken files).
+    /// Pixel size; `None` when it can't be read (broken files).
     pub size: Option<[u32; 2]>,
 }
 
@@ -57,9 +57,9 @@ pub fn scan(root: &Path) -> Vec<Item> {
                 stack.push(path);
                 continue;
             }
-            let Some(kind) = media::kind(&path) else {
+            if media::kind(&path).is_none() {
                 continue;
-            };
+            }
             items.push(Item {
                 name: path
                     .file_stem()
@@ -68,10 +68,7 @@ pub fn scan(root: &Path) -> Vec<Item> {
                     .into(),
                 folder: dir.strip_prefix(root).unwrap_or(&dir).to_path_buf(),
                 modified: meta.modified().unwrap_or(SystemTime::UNIX_EPOCH),
-                size: match kind {
-                    media::Kind::Image => media::dimensions(&path),
-                    media::Kind::Video => None,
-                },
+                size: media::dimensions(&path),
                 path,
             });
         }

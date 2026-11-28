@@ -4,7 +4,7 @@ Product spec is settled in [spec/](spec/README.md). Technical items are the agen
 
 ## Tech research
 - [ ] Clipboard: reading file / image / URL for import; serving data after exit for `--single` (copying a file as `text/uri-list` works with the user's apps)
-- [ ] Video decoding: ffmpeg, GStreamer or libmpv, considering licensing (GPL-3.0 project), bundling and Android (images are settled, see DECISIONS)
+- [ ] Video decoding on Android (desktop calls the `ffmpeg` program, see DECISIONS); rotated phone videos play unrotated (rotation metadata is ignored)
 - [ ] Preview cache cleanup: entries for edited or deleted files are never removed; also measure GPU memory with large animations
 - [ ] Index storage inside the library folder (a hidden folder, which the scan already skips): SQLite (FTS) vs a plain JSON/TOML index; how it stays in sync with the startup scan
 - [ ] HTTP + URL resolution: reqwest; Tenor page → media URL (API key vs scraping), Discord CDN links

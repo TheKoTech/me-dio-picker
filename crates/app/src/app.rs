@@ -102,6 +102,7 @@ impl App {
         match &self.library {
             Library::Scanning(_) => Some(format!("Scanning {}", dir())),
             Library::Ready(g) if g.is_empty() => Some(format!("Library is empty: {}", dir())),
+            Library::Ready(g) if g.needs_ffmpeg() => Some("Install ffmpeg to play videos".into()),
             Library::Ready(_) => None,
             Library::Failed(msg) => Some(msg.clone()),
         }

@@ -41,7 +41,8 @@ fn opening_a_library_lists_its_media_newest_first() {
     place("square.jpg", &root.join("square.jpg"), 40);
     place("wide.png", &root.join("Cats/wide.png"), 30);
     place("tall.gif", &root.join("Cats/Old/tall.gif"), 10);
-    place("", &root.join("clip.MP4"), 20);
+    place("wide.mp4", &root.join("clip.MP4"), 20);
+    place("", &root.join("broken.webm"), 50);
     place("wide.png", &root.join("notes.txt"), 5);
     place("wide.png", &root.join(".hidden.png"), 5);
     place("strip.webp", &root.join(".mdp/strip.webp"), 5);
@@ -49,7 +50,7 @@ fn opening_a_library_lists_its_media_newest_first() {
     let names: Vec<&str> = items.iter().map(|i| i.name.as_str()).collect();
     assert_eq!(
         names,
-        ["tall", "clip", "wide", "square"],
+        ["tall", "clip", "wide", "square", "broken"],
         "wrong items or order"
     );
 
@@ -60,14 +61,21 @@ fn opening_a_library_lists_its_media_newest_first() {
         Path::new(""),
         Path::new("Cats"),
         Path::new(""),
+        Path::new(""),
     ];
     assert_eq!(folders, want, "wrong folders");
 
-    // Section: image sizes come from the files; videos have none yet
+    // Section: image and video sizes come from the file headers; unreadable files have none
     let sizes: Vec<_> = items.iter().map(|i| i.size).collect();
     assert_eq!(
         sizes,
-        [Some([10, 20]), None, Some([40, 20]), Some([20, 20])],
+        [
+            Some([10, 20]),
+            Some([40, 20]),
+            Some([40, 20]),
+            Some([20, 20]),
+            None
+        ],
         "wrong sizes"
     );
 }
