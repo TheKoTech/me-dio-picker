@@ -66,7 +66,7 @@
         "feat-005"
       ],
       "status": "done",
-      "evidence": "2026-11-28 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK (core search unit tests: ranking, typos, word order, extensions; e2e tests/search.rs: filtering, Enter keeps focus in search, Tab lands on best match, No matches, clearing restores all; checked to fail without the ranking sort and without return_key(None)). Worst case 20k names ~24 ms per keystroke (release). Awaiting user feedback on real library."
+      "evidence": "2026-11-28 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK (core search unit tests: ranking, typos, word order, extensions; e2e tests/search.rs: filtering, Enter keeps focus in search, Tab lands on best match, No matches, clearing restores all; checked to fail without the ranking sort and without return_key(None)). Worst case 20k names ~24 ms per keystroke (release). User tested on their library 2026-11-28: works; confirmed complete."
     },
     {
       "id": "feat-008",
