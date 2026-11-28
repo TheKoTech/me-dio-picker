@@ -23,6 +23,7 @@ This repository is AI-first. The user is a JS/TS web developer, not a Rust devel
 
 - Investigate first. Reuse existing source, then installed dependencies, then what the OS/environment provides.
 - Fix what you stumble on, even outside the current feature: bugs, unused code, refactors and simplifications. Mention them in the summary.
+- **Never view the user's local images or screen.** No screenshots, and no reading or viewing of image or video files on the workstation (personal folders, test runs, app output), unless the user explicitly allows it in this file. Using the user's media as test input for code (decoding, benchmarks) is fine. Judge visual results by metrics, or ask the user to look.
 - **Never lose user input.** State the user typed or chose survives navigation, dialogs, toggles and hiding. Example: text in the gallery search stays after opening an item's editor and closing it.
 - Tests: decide when they are worth it, following the project `testing` skill. Prefer integration/e2e tests over trivial unit tests.
 

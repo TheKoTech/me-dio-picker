@@ -21,6 +21,7 @@ const DIM: Color32 = Color32::from_rgb(59, 37, 126); // hsl(255 55% 32%)
 const ZOOM: f32 = 2.0;
 const FONT: f32 = 11.0; // Departure Mono's native size: 1 glyph pixel = 1 point
 const GAP: f32 = 6.0;
+const STILL: f32 = 8.0; // bench: seconds without scrolling before the scroll phase
 
 // ── Pixel primitives (all in points = font-pixels) ──────────────────────────
 
@@ -161,6 +162,61 @@ fn decode_gif(path: &Path, w: u32, h: u32) -> Option<Vec<(ColorImage, Duration)>
     Some(out)
 }
 
+/// Disk cache of downscaled preview frames (QOI per frame), keyed by path, mtime and pixel size.
+/// File: u32 frame count, then per frame u32 delay ms, u32 byte length, QOI bytes.
+fn cache_path(path: &Path, w: u32, h: u32) -> Option<PathBuf> {
+    use std::hash::{Hash, Hasher};
+    let mtime = std::fs::metadata(path).ok()?.modified().ok()?;
+    let mut hs = std::collections::hash_map::DefaultHasher::new();
+    (path, mtime, w, h).hash(&mut hs);
+    let base = std::env::var_os("XDG_CACHE_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap()).join(".cache"));
+    Some(base.join("mdp-spike").join(format!("{:016x}.bin", hs.finish())))
+}
+
+fn read_cache(file: &Path) -> Option<Vec<(ColorImage, Duration)>> {
+    let b = std::fs::read(file).ok()?;
+    let u32_at = |i: usize| -> Option<u32> { Some(u32::from_le_bytes(b.get(i..i + 4)?.try_into().ok()?)) };
+    let (mut i, n) = (4, u32_at(0)?);
+    let mut out = Vec::with_capacity(n as usize);
+    for _ in 0..n {
+        let (ms, len) = (u32_at(i)?, u32_at(i + 4)? as usize);
+        let (hdr, px) = qoi::decode_to_vec(b.get(i + 8..i + 8 + len)?).ok()?;
+        out.push((ColorImage::from_rgba_unmultiplied([hdr.width as usize, hdr.height as usize], &px), Duration::from_millis(ms as u64)));
+        i += 8 + len;
+    }
+    Some(out)
+}
+
+fn write_cache(file: &Path, frames: &[(ColorImage, Duration)]) {
+    let mut b = (frames.len() as u32).to_le_bytes().to_vec();
+    for (img, d) in frames {
+        let raw: Vec<u8> = img.pixels.iter().flat_map(|c| c.to_srgba_unmultiplied()).collect();
+        let Ok(q) = qoi::encode_to_vec(&raw, img.size[0] as u32, img.size[1] as u32) else { return };
+        b.extend((d.as_millis() as u32).to_le_bytes());
+        b.extend((q.len() as u32).to_le_bytes());
+        b.extend(q);
+    }
+    let _ = std::fs::create_dir_all(file.parent().unwrap());
+    let tmp = file.with_extension("tmp");
+    if std::fs::write(&tmp, b).is_ok() {
+        let _ = std::fs::rename(tmp, file);
+    }
+}
+
+fn load_preview(path: &Path, w: u32, h: u32) -> Option<Vec<(ColorImage, Duration)>> {
+    let cache = cache_path(path, w, h);
+    if let Some(frames) = cache.as_deref().and_then(read_cache) {
+        return Some(frames);
+    }
+    let frames = decode_gif(path, w, h)?;
+    if let Some(c) = cache {
+        write_cache(&c, &frames);
+    }
+    Some(frames)
+}
+
 struct Loader {
     tx: mpsc::Sender<(usize, PathBuf, u32, u32)>,
     rx: mpsc::Receiver<Decoded>,
@@ -173,16 +229,21 @@ impl Loader {
         let (done_tx, rx) = mpsc::channel();
         let job_rx = Arc::new(Mutex::new(job_rx));
         let wanted = Arc::new(Mutex::new(HashSet::new()));
-        let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).saturating_sub(1).max(1);
-        for _ in 0..threads {
+        for _ in 0..2 {
             let (job_rx, done_tx, wanted, ctx) = (job_rx.clone(), done_tx.clone(), wanted.clone(), ctx.clone());
             std::thread::spawn(move || {
+                // Lowest priority: decoding must never compete with the UI or other apps.
+                unsafe { libc::setpriority(libc::PRIO_PROCESS, libc::gettid() as u32, 19) };
                 loop {
                     let Ok((tile, path, w, h)) = job_rx.lock().unwrap().recv() else { return };
                     if !wanted.lock().unwrap().contains(&tile) {
                         continue; // scrolled away before we got to it
                     }
-                    let frames = decode_gif(&path, w, h).unwrap_or_default();
+                    let t0 = Instant::now();
+                    let frames = load_preview(&path, w, h).unwrap_or_default();
+                    if std::env::var_os("SPIKE_DEBUG").is_some() {
+                        eprintln!("job tile {tile} {} frames {:?} {}", frames.len(), t0.elapsed(), path.file_name().unwrap().to_string_lossy().len());
+                    }
                     if done_tx.send(Decoded { tile, frames }).is_err() {
                         return;
                     }
@@ -342,6 +403,10 @@ impl App {
         // Upload a bounded number of decoded anims per frame so a burst can't stall a frame.
         for _ in 0..6 {
             let Ok(d) = self.loader.rx.try_recv() else { break };
+            if std::env::var_os("SPIKE_DEBUG").is_some() {
+                let st = match self.slots.get(&d.tile) { None => "none", Some(Slot::Pending) => "pending", Some(Slot::Ready(_)) => "ready" };
+                eprintln!("recv tile {} frames {} slot {st}", d.tile, d.frames.len());
+            }
             if !matches!(self.slots.get(&d.tile), Some(Slot::Pending)) || d.frames.is_empty() {
                 continue;
             }
@@ -434,9 +499,9 @@ impl App {
 
         let mut area = egui::ScrollArea::vertical().auto_shrink(false);
         if let Some(secs) = self.bench {
-            // Bench: 3 s still (steady-state animation), then scroll the whole grid at constant speed.
-            let t = (self.stats.started.elapsed().as_secs_f32() - 3.0).max(0.0);
-            let off = (self.content_h - ui.available_height()).max(0.0) * (t / (secs - 3.0)).min(1.0);
+            // Bench: STILL seconds without input (repaints only on GIF frame changes), then scroll at constant speed.
+            let t = (self.stats.started.elapsed().as_secs_f32() - STILL).max(0.0);
+            let off = (self.content_h - ui.available_height()).max(0.0) * (t / (secs - STILL)).min(1.0);
             area = area.vertical_scroll_offset(off.round());
         }
         area.show_viewport(ui, |ui, viewport| {
@@ -521,14 +586,16 @@ impl eframe::App for App {
         let n = ready.len();
         if let Some(secs) = self.bench {
             let el = self.stats.started.elapsed().as_secs_f32();
-            let phase = if el < 3.0 { "still" } else { "scroll" };
+            let phase = if el < STILL { "still" } else { "scroll" };
             if self.stats.window_start.elapsed() >= Duration::from_secs(1) {
                 self.stats.report(phase, n, tex_mb);
             }
             if el >= secs {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
-            ctx.request_repaint(); // bench measures continuous rendering while scrolling
+            if el >= STILL {
+                ctx.request_repaint(); // scrolling repaints every frame, as real scrolling does
+            }
         } else if self.stats.window_start.elapsed() >= Duration::from_secs(2) {
             self.stats.report("live", n, tex_mb);
         }
@@ -545,7 +612,7 @@ fn main() -> eframe::Result {
             "--dir" => dirs.push(PathBuf::from(v())),
             "--tiles" => tiles = v().parse().unwrap(),
             "--col" => col = v().parse::<f32>().unwrap().round(),
-            "--bench" => bench = Some(v().parse::<f32>().unwrap().max(4.0)),
+            "--bench" => bench = Some(v().parse::<f32>().unwrap().max(STILL + 1.0)),
             _ => panic!("unknown arg {a}"),
         }
     }

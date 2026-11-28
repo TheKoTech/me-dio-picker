@@ -8,7 +8,9 @@ license = "GPL-3.0-or-later"
 # Throwaway spike: can egui render the pixel UI and an animated masonry grid fast enough?
 [dependencies]
 eframe = "0.37"
-image = { version = "0.25", default-features = false, features = ["gif", "webp"] }
+image = { version = "0.25", default-features = false, features = ["gif"] }
+libc = "0.2"
+qoi = "0.4"
 
 [profile.release]
 debug = 1
