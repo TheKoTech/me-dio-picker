@@ -6,3 +6,4 @@ pub mod clipboard;
 pub mod library;
 pub mod media;
 pub mod preview;
+pub mod search;

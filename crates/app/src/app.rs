@@ -79,6 +79,8 @@ impl App {
         pixel::stepped_frame(ui.painter(), frame, 3.0, theme::ACCENT);
         let edit = egui::TextEdit::singleline(&mut self.query)
             .frame(egui::Frame::NONE)
+            // Spec: Enter in the search box does nothing (egui would drop focus).
+            .return_key(None)
             .hint_text(egui::RichText::new("Query").color(theme::DIM))
             .desired_width(frame.width() - 12.0);
         let inner =
@@ -118,7 +120,7 @@ impl eframe::App for App {
                     ui.colored_label(theme::DIM, status);
                 }
                 if let Library::Ready(gallery) = &mut self.library {
-                    gallery.show(ui, self.clipboard.as_mut());
+                    gallery.show(ui, &self.query, self.clipboard.as_mut());
                 }
             });
     }

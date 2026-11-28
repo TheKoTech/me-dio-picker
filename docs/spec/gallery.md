@@ -15,7 +15,13 @@ The default view, shown when the app opens.
 ## Search
 
 - The search box is focused when the app starts.
-- MVP: plain fuzzy search over names and tags across the whole library. No query syntax.
+- MVP: plain fuzzy search over names and tags across the whole library. No query syntax. Tags arrive with the index; until then only file names are searched.
+- The file name includes its extension, so `gif` finds every GIF.
+- Typo-tolerant, like a website search rather than a code-file picker: `cta` finds `cat`. Case is ignored.
+- Every typed word must match, in any order: `.gif cat` finds GIFs with "cat" in the name.
+- Results are sorted best match first; equally good matches stay newest first.
+- The grid updates as you type. A new query scrolls the grid to the top and makes the best match the grid's Tab stop. No results shows "No matches".
+- Enter in the search box does nothing.
 - An empty search shows every item.
 - Ctrl+V in the search box pastes text only; it never imports.
 

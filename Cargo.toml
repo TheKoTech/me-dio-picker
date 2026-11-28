@@ -19,4 +19,5 @@ egui_kittest = { version = "0.37", features = ["eframe"] }
 image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
 libc = "0.2"
 qoi = "0.4"
+strsim = "0.11"
 tempfile = "3"

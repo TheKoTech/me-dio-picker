@@ -1,5 +1,7 @@
-//! Gallery grid: virtualized masonry of animated previews, with copy actions and keyboard focus.
-//! Spec: docs/spec/gallery.md (layout, actions, keyboard).
+//! Gallery grid: virtualized masonry of animated previews, filtered by the search query,
+//! with copy actions and keyboard focus. Spec: docs/spec/gallery.md (layout, search, actions, keyboard).
+//! Grid positions (layout, focus) index `shown`; previews, labels and flashes use item indices,
+//! so they survive a new query.
 //! Only tiles near the viewport hold textures; the rest cost one rect in the layout.
 //! The grid is one Tab stop: only the current tile is focusable, arrows move between tiles.
 
@@ -11,6 +13,7 @@ use eframe::egui::{
 use mdp_core::clipboard::Clipboard;
 use mdp_core::library::Item;
 use mdp_core::preview::Previews;
+use mdp_core::search;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -47,14 +50,20 @@ pub struct Gallery {
     items: Vec<Item>,
     /// Tooltip and accessible name per item.
     labels: Vec<String>,
-    /// Tile rect per item, relative to the grid's top-left corner.
+    /// File name with extension per item: what the search matches.
+    file_names: Vec<String>,
+    /// The query `shown` was filtered with.
+    query: String,
+    /// Items matching `query`, best match first; one grid position each.
+    shown: Vec<usize>,
+    /// Tile rect per grid position, relative to the grid's top-left corner.
     layout: Vec<Rect>,
     layout_width: Option<f32>,
     content_height: f32,
     slots: HashMap<usize, Slot>,
     previews: Previews,
     clock: Instant,
-    /// The grid's Tab stop: the last focused or clicked tile.
+    /// The grid's Tab stop (a grid position): the last focused or clicked tile.
     current: Option<usize>,
     /// Arrow keys picked a new current tile; focus it once it is drawn.
     focus_pending: bool,
@@ -68,6 +77,18 @@ impl Gallery {
         let ctx = ctx.clone();
         Self {
             labels: labels(&items),
+            file_names: items
+                .iter()
+                .map(|item| {
+                    item.path
+                        .file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .into()
+                })
+                .collect(),
+            query: String::new(),
+            shown: (0..items.len()).collect(),
             items,
             layout: Vec::new(),
             layout_width: None,
@@ -86,46 +107,68 @@ impl Gallery {
         self.items.is_empty()
     }
 
-    pub fn show(&mut self, ui: &mut egui::Ui, clipboard: &mut dyn Clipboard) {
+    pub fn show(&mut self, ui: &mut egui::Ui, query: &str, clipboard: &mut dyn Clipboard) {
+        let new_query = self.query != query;
+        if new_query {
+            self.filter(query);
+        }
+        if self.shown.is_empty() {
+            if !self.items.is_empty() {
+                ui.colored_label(theme::DIM, "No matches");
+            }
+            return;
+        }
         self.upload(ui.ctx());
         let width = (ui.available_width() - 2.0 * PAD).floor();
         if self.layout_width != Some(width) {
             self.relayout(width);
         }
-        egui::ScrollArea::vertical()
-            .auto_shrink(false)
-            .show_viewport(ui, |ui, viewport| {
-                ui.set_height(self.content_height + 2.0 * PAD);
-                let origin = ui.min_rect().min.round() + vec2(PAD, PAD);
-                // Preload half a screen above and below.
-                let margin = viewport.height() * 0.5;
-                let mut visible: Vec<usize> = (0..self.layout.len())
-                    .filter(|&i| {
-                        let r = self.layout[i];
-                        r.max.y >= viewport.min.y - margin && r.min.y <= viewport.max.y + margin
-                    })
-                    .collect();
-                // The current tile is always drawn, so it keeps focus while scrolled away.
-                if let Some(c) = self.current.filter(|c| !visible.contains(c)) {
-                    visible.push(c);
-                }
-                self.request(&visible, ui.ctx().pixels_per_point());
+        let mut area = egui::ScrollArea::vertical().auto_shrink(false);
+        if new_query {
+            area = area.vertical_scroll_offset(0.0);
+        }
+        area.show_viewport(ui, |ui, viewport| {
+            ui.set_height(self.content_height + 2.0 * PAD);
+            let origin = ui.min_rect().min.round() + vec2(PAD, PAD);
+            // Preload half a screen above and below.
+            let margin = viewport.height() * 0.5;
+            let mut visible: Vec<usize> = (0..self.layout.len())
+                .filter(|&i| {
+                    let r = self.layout[i];
+                    r.max.y >= viewport.min.y - margin && r.min.y <= viewport.max.y + margin
+                })
+                .collect();
+            // The current tile is always drawn, so it keeps focus while scrolled away.
+            if let Some(c) = self.current.filter(|c| !visible.contains(c)) {
+                visible.push(c);
+            }
+            self.request(&visible, ui.ctx().pixels_per_point());
 
-                let now = self.clock.elapsed();
-                let mut next_change = Duration::MAX;
-                let tab_stop = self.current.or(visible.first().copied());
-                for &i in &visible {
-                    let r = self.layout[i].translate(origin.to_vec2());
-                    let (resp, after) = self.tile(ui, i, r, now, tab_stop == Some(i));
-                    if let Some(after) = after {
-                        next_change = next_change.min(after);
-                    }
-                    self.interact(ui, i, &resp, clipboard);
+            let now = self.clock.elapsed();
+            let mut next_change = Duration::MAX;
+            let tab_stop = self.current.or(visible.first().copied());
+            for &i in &visible {
+                let r = self.layout[i].translate(origin.to_vec2());
+                let (resp, after) = self.tile(ui, i, r, now, tab_stop == Some(i));
+                if let Some(after) = after {
+                    next_change = next_change.min(after);
                 }
-                if next_change != Duration::MAX {
-                    ui.ctx().request_repaint_after(next_change);
-                }
-            });
+                self.interact(ui, i, &resp, clipboard);
+            }
+            if next_change != Duration::MAX {
+                ui.ctx().request_repaint_after(next_change);
+            }
+        });
+    }
+
+    /// Show the items matching `query`, from the top, with the best match as the Tab stop.
+    fn filter(&mut self, query: &str) {
+        self.query = query.to_owned();
+        self.shown = search::rank(query, &self.file_names);
+        self.layout_width = None;
+        self.current = None;
+        self.focus_pending = false;
+        self.line = None;
     }
 
     fn interact(
@@ -150,7 +193,11 @@ impl Gallery {
         // Click or Enter (egui turns Enter on a focused widget into a click); Shift picks the URL.
         if resp.clicked() {
             self.current = Some(i);
-            self.activate(i, ui.input(|inp| inp.modifiers.shift), clipboard);
+            self.activate(
+                self.shown[i],
+                ui.input(|inp| inp.modifiers.shift),
+                clipboard,
+            );
         }
         if resp.has_focus() {
             // Arrows belong to the grid, not to egui's own focus movement.
@@ -198,22 +245,25 @@ impl Gallery {
     }
 
     fn relayout(&mut self, width: f32) {
-        let (layout, height) = masonry(self.items.iter().map(|item| item.size), width);
+        let sizes = self.shown.iter().map(|&i| self.items[i].size);
+        let (layout, height) = masonry(sizes, width);
         self.layout = layout;
         self.content_height = height;
         self.layout_width = Some(width);
     }
 
-    /// Keep previews for `visible` tiles only (dropping a texture frees its GPU memory) and queue missing ones.
+    /// Keep previews for `visible` grid positions only (dropping a texture frees its GPU memory)
+    /// and queue missing ones.
     fn request(&mut self, visible: &[usize], pixels_per_point: f32) {
-        let keep: HashSet<usize> = visible.iter().copied().collect();
+        let keep: HashSet<usize> = visible.iter().map(|&p| self.shown[p]).collect();
         self.slots.retain(|i, _| keep.contains(i));
         self.previews.set_wanted(keep);
-        for &i in visible {
+        for &p in visible {
+            let i = self.shown[p];
             if self.slots.contains_key(&i) {
                 continue;
             }
-            let r = self.layout[i];
+            let r = self.layout[p];
             let (w, h) = (
                 (r.width() * pixels_per_point).round() as u32,
                 (r.height() * pixels_per_point).round() as u32,
@@ -256,15 +306,16 @@ impl Gallery {
         ctx.request_repaint(); // more results may be waiting
     }
 
-    /// Draw one tile. Returns its response and how long until it next changes, if it does.
+    /// Draw the tile at grid position `p`. Returns its response and how long until it next changes, if it does.
     fn tile(
         &self,
         ui: &mut egui::Ui,
-        i: usize,
+        p: usize,
         r: Rect,
         now: Duration,
         tab_stop: bool,
     ) -> (egui::Response, Option<Duration>) {
+        let i = self.shown[p];
         let label = &self.labels[i];
         let sense = if tab_stop {
             Sense::click()

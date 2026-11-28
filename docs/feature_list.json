@@ -61,12 +61,12 @@
     {
       "id": "feat-007",
       "name": "Fuzzy search",
-      "description": "Filter the grid by fuzzy match on names (tags once the index exists); empty search shows everything (docs/spec/gallery.md#search)",
+      "description": "Filter the grid by typo-tolerant match on file names including extensions (tags once the index exists); every word must match in any order; best match first; empty search shows everything (docs/spec/gallery.md#search)",
       "dependencies": [
         "feat-005"
       ],
-      "status": "not-started",
-      "evidence": ""
+      "status": "done",
+      "evidence": "2026-11-28 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK (core search unit tests: ranking, typos, word order, extensions; e2e tests/search.rs: filtering, Enter keeps focus in search, Tab lands on best match, No matches, clearing restores all; checked to fail without the ranking sort and without return_key(None)). Worst case 20k names ~24 ms per keystroke (release). Awaiting user feedback on real library."
     },
     {
       "id": "feat-008",

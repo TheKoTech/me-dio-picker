@@ -8,6 +8,7 @@ Decided as "later", not open questions. Move an item into the relevant spec file
 - **Drag and drop**: into the app (import) and out of it (to other apps).
 - **Re-encoding** on import and export: e.g. PNG → JPG at maximum compression and slowest speed, to save space locally and on upload.
 - **Advanced search**: syntax for tags, names, folders and dates; match highlighting; ranking by usage.
+- **Folder paths in search** (e.g. `memes/cat`): worked out together with proper multi-folder support.
 - **Trash** for deletes: a managed trash subfolder or the system trash (undecided).
 - **Live folder watching** while the app is open.
 - More URL hosts: Giphy, Imgur and others.

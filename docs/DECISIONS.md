@@ -2,6 +2,14 @@
 
 Agent-made technical and architectural choices; the user may override any of them. Entry format: what was chosen, why, what was rejected. Newest first. Split into `docs/decisions/<topic>.md` when this file grows.
 
+## 2026-11-28: fuzzy search (feat-007)
+
+- **Algorithm** (`mdp_core::search::rank`): query and file name (with extension) split into lowercase words at non-alphanumerics; every query word must match some name word, in any order. Per-word score: exact 8, prefix 6, inside the word 4, prefix with typos 3 minus the edits. Typos are optimal-string-alignment edits (insert, delete, substitute, swap neighbours) against the word's prefixes around the query length; allowed: 0 for 1-2 letters, 1 for 3-5, 2 for 6+ (Meilisearch/Typesense-style thresholds). Item score is the sum; stable sort keeps newest first on ties. Best effort: the user will tune it once the library and tags grow.
+- **Crate:** `strsim` for the edit distance (tiny, no dependencies).
+- **Gallery:** keeps all items and a `shown` list of item indices; layout and keyboard focus index grid positions, previews, labels and flashes index items, so decoded previews survive a new query. The query is compared each frame and re-filtered on change; the grid scrolls to the top and the Tab stop resets to the best match.
+- **Cost:** synthetic worst case (20k names, every one typo-matching) about 24 ms per keystroke in release; non-matching queries about 5 ms. Measured with `cargo run --release -p mdp-core --example scan -- DIR [QUERY]`. If it shows up: pre-split names once, or search off the UI thread.
+- **Rejected:** `nucleo` / `fuzzy-matcher` (subsequence matchers for code pickers: no typo tolerance, which the user chose); a search index (overkill at this scale).
+
 ## 2026-11-28: copy actions (feat-008)
 
 - **Copy file:** `arboard` (already pulled in by eframe), `Set::file_list`, which on Wayland offers the file as `text/uri-list` through the data-control protocol, like a file manager's copy. Pasting keeps the original file, so GIFs stay animated; image data (`image/png`) would arrive as a still frame. Clipboard data is served by a thread of the app, so it disappears when `mdp` exits (fine while the app stays open; `--single` mode will need a forked server, see TODO).
