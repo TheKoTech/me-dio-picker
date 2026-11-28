@@ -376,7 +376,7 @@ struct Line {
 ///
 /// - Up/down: the next tile in the same column. This drops the line.
 /// - Left/right: the tile in the next column that crosses the line, else the closest one.
-///   The line is the top edge of the tile where the last up/down move, click or Tab
+///   The line is the vertical centre of the tile where the last up/down move, click or Tab
 ///   landed; it is kept across left/right moves only (it belongs to the tile it led to),
 ///   so going back and forth never drifts.
 fn step(
@@ -406,10 +406,11 @@ fn step(
         Key::ArrowDown => vertical(true),
         Key::ArrowUp => vertical(false),
         _ => {
-            let y = line.filter(|l| l.tile == from).map_or(r.min.y, |l| l.y);
+            let y = line
+                .filter(|l| l.tile == from)
+                .map_or(r.center().y, |l| l.y);
             let target = col(&r) + if key == Key::ArrowLeft { -1 } else { 1 };
-            // A gap belongs to the tile below it, so a line at a tile's top edge
-            // never picks the tile that ends just above it.
+            // A line in the gap between two tiles belongs to the tile below.
             let distance = |o: &Rect| {
                 if y < o.min.y - GAP {
                     o.min.y - GAP - y
@@ -479,7 +480,7 @@ mod tests {
     /// 7 8
     /// ```
     fn tall_beside_short() -> Vec<Rect> {
-        grid(&[5, 1, 1, 1, 1, 1, 1, 1])
+        grid(2, &[5, 1, 1, 1, 1, 1, 1, 1])
     }
 
     /// Two columns of staggered tiles:
@@ -491,15 +492,25 @@ mod tests {
     /// 6 5
     /// ```
     fn staggered() -> Vec<Rect> {
-        grid(&[2, 1, 2, 2, 2, 1])
+        grid(2, &[2, 1, 2, 2, 2, 1])
     }
 
-    /// Two columns, built by `masonry` from tile heights in short units (`short_tiles` per tile).
-    fn grid(short_tiles: &[u32]) -> Vec<Rect> {
+    /// A tall tile in the middle column beside three rows of short tiles:
+    /// ```text
+    /// 1 2 3
+    /// 4 2 5
+    /// 6 2 7
+    /// ```
+    fn tall_in_the_middle() -> Vec<Rect> {
+        grid(3, &[1, 3, 1, 1, 1, 1, 1])
+    }
+
+    /// `columns` columns built by `masonry`; tile heights are given in short tiles.
+    fn grid(columns: u32, short_tiles: &[u32]) -> Vec<Rect> {
         let sizes = short_tiles
             .iter()
             .map(|&n| Some([64, n * 8 + (n - 1) * GAP as u32]));
-        masonry(sizes, 2.0 * COL + GAP).0
+        masonry(sizes, columns as f32 * (COL + GAP) - GAP).0
     }
 
     /// Item number as drawn (1-based) after pressing `key` on item `from`, with no remembered line.
@@ -532,8 +543,23 @@ mod tests {
     }
 
     #[test]
-    fn moving_right_from_a_tall_tile_goes_to_the_top_tile_beside_it() {
-        assert_eq!(press(&tall_beside_short(), 1, Key::ArrowRight), Some(2));
+    fn moving_sideways_from_a_tall_tile_goes_to_the_tile_beside_its_middle() {
+        assert_eq!(
+            press(&tall_beside_short(), 1, Key::ArrowRight),
+            Some(4),
+            "1 beside 2-6"
+        );
+        let layout = tall_in_the_middle();
+        assert_eq!(
+            press(&layout, 2, Key::ArrowLeft),
+            Some(4),
+            "left of the middle 2"
+        );
+        assert_eq!(
+            press(&layout, 2, Key::ArrowRight),
+            Some(5),
+            "right of the middle 2"
+        );
     }
 
     #[test]
@@ -584,9 +610,13 @@ mod tests {
     #[test]
     fn moving_up_or_down_sets_a_new_line_for_sideways_moves() {
         use Key::{ArrowDown as D, ArrowLeft as L, ArrowRight as R};
-        // From 5 the line is 5's top: left goes to the tall 1. Down to 6 moves the line there.
+        // From 5 the line is 5's centre: left goes to the tall 1. Down to 6 moves the line there.
         assert_eq!(walk(&tall_beside_short(), 5, &[L, R, D, L]), [1, 5, 6, 1]);
-        // In the staggered grid: 2 -> down 3 -> left lands on 1 (3's top crosses 1), right back on 3.
-        assert_eq!(walk(&staggered(), 2, &[D, L, R]), [3, 1, 3]);
+        // A row through the middle tile: 1 -> down 4 -> right crosses 2 -> right 5; up from 5 is 3.
+        use Key::ArrowUp as U;
+        assert_eq!(
+            walk(&tall_in_the_middle(), 1, &[D, R, R, U, L]),
+            [4, 2, 5, 3, 2]
+        );
     }
 }

@@ -29,4 +29,4 @@ fn search_and_edit_flow() {
 - Search, ranking and filtering over a realistic library.
 - Import and the output actions (copy file, copy URL, drag out), as far as the platform allows them to be automated.
 
-The harness is `egui_kittest` running headless; see `crates/app/tests/startup.rs` for the pattern. It needs no window or screenshots. A real-window benchmark exists in `spikes/egui-pixel/bench.sh`.
+The harness is `egui_kittest` running headless; see `crates/app/tests/startup.rs` for the pattern. Shared helpers live in `crates/app/tests/common/mod.rs`: `start` (temp library, fake clipboard), `wait_for` (background scan) and `settle`. Use `settle` instead of `Harness::run` once a library has items: background preview decoding keeps requesting repaints, and `run` fails flakily when frames run out. It needs no window or screenshots. A real-window benchmark exists in `spikes/egui-pixel/bench.sh`.

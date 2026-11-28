@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{FakeClipboard, place, start, wait_for};
+use common::{FakeClipboard, place, settle, start, wait_for};
 use eframe::egui::{Key, Modifiers, Role};
 use egui_kittest::kittest::Queryable;
 
@@ -19,7 +19,7 @@ fn clicking_a_tile_copies_its_file() {
 
     // Section: a click copies the file and the tile says "Copied"
     harness.get_by_role_and_label(Role::Button, "wide").click();
-    harness.run();
+    settle(&mut harness);
     assert_eq!(
         clipboard.copied(),
         [library.join("wide.png")],
@@ -34,7 +34,7 @@ fn clicking_a_tile_copies_its_file() {
     harness
         .get_by_role_and_label(Role::Button, "tall")
         .click_modifiers(Modifiers::SHIFT);
-    harness.run();
+    settle(&mut harness);
     assert_eq!(
         clipboard.copied().len(),
         1,
@@ -73,12 +73,12 @@ fn the_grid_is_reachable_and_usable_from_the_keyboard() {
 
     // Section: Tab moves from the search box into the grid
     harness.key_press(Key::Tab);
-    harness.run();
+    settle(&mut harness);
     let first = focused(&harness).expect("Tab did not focus a tile");
 
     // Section: Enter copies the focused tile's file
     harness.key_press(Key::Enter);
-    harness.run();
+    settle(&mut harness);
     let path = library.join(format!("{first}.jpg"));
     assert_eq!(
         clipboard.copied(),
@@ -92,11 +92,11 @@ fn the_grid_is_reachable_and_usable_from_the_keyboard() {
         (Key::ArrowDown, Key::ArrowUp),
     ] {
         harness.key_press(there);
-        harness.run();
+        settle(&mut harness);
         let moved = focused(&harness).expect("arrow key lost the focus");
         assert_ne!(moved, first, "{there:?} did not move the focus");
         harness.key_press(back);
-        harness.run();
+        settle(&mut harness);
         let returned = focused(&harness).expect("arrow key lost the focus");
         assert_eq!(
             returned, first,
@@ -106,7 +106,7 @@ fn the_grid_is_reachable_and_usable_from_the_keyboard() {
 
     // Section: Shift+Tab goes back to the search box
     harness.key_press_modifiers(Modifiers::SHIFT, Key::Tab);
-    harness.run();
+    settle(&mut harness);
     assert!(
         harness.get_by_label("Search").is_focused(),
         "Shift+Tab did not return to search"

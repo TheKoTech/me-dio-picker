@@ -2,9 +2,8 @@
 
 mod common;
 
-use common::{FakeClipboard, place, start, wait_for};
+use common::{FakeClipboard, place, settle, start, wait_for};
 use egui_kittest::kittest::Queryable;
-use std::time::{Duration, Instant};
 
 #[test]
 fn a_missing_library_folder_is_created_and_shown_empty() {
@@ -40,12 +39,5 @@ fn the_grid_shows_every_library_item_by_name() {
     );
 
     // Section: the grid settles once previews are loaded (animations repaint on a timer, not every frame)
-    let start = Instant::now();
-    while harness.run_ok().is_none() {
-        assert!(
-            start.elapsed() < Duration::from_secs(10),
-            "app never stopped repainting"
-        );
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    settle(&mut harness);
 }

@@ -56,3 +56,16 @@ pub fn wait_for(harness: &mut Harness<mdp::App>, label: &str) {
         harness.step();
     }
 }
+
+/// Run frames until the app stops repainting. Background preview decoding keeps requesting
+/// repaints for a while, which a single `Harness::run` treats as a failure.
+pub fn settle(harness: &mut Harness<mdp::App>) {
+    let start = Instant::now();
+    while harness.run_ok().is_none() {
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "app never stopped repainting"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}

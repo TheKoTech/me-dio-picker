@@ -35,7 +35,7 @@ The default view, shown when the app opens.
 Tab moves between the search box, the Add button and the grid. Arrows move between tiles, one tile per press:
 
 - Up/down: the next tile in the same column.
-- Left/right follow a remembered horizontal line: the top edge of the tile where the last up/down move, click or Tab landed. They go to the tile in the next column that crosses the line, else the nearest one. Sideways moves keep the line, so going back and forth stays in place (like an editor remembering the column when moving through short lines).
-- Example, a tall tile 1 beside short tiles 2-6: right from 1 goes to 2, left from any of 2-6 goes to 1, and 5 → left → right returns to 5.
+- Left/right follow a remembered horizontal line: the vertical centre of the tile where the last up/down move, click or Tab landed. They go to the tile in the next column that crosses the line, else the nearest one. Sideways moves keep the line, so going back and forth stays in place (like an editor remembering the column when moving through short lines).
+- Examples: in rows `1 2 3 / 4 2 5 / 6 2 7` (2 is tall), left of 2 is 4 and right of 2 is 5. A tall tile 1 beside short tiles 2-6: right from 1 goes to 4, left from any of 2-6 goes to 1, and 5 → left → right returns to 5.
 
 Enter / Shift+Enter / `E` act on the focused tile. Esc closes the topmost dialog. Returning from the editor keeps the search text and the grid position.
