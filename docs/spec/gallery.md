@@ -32,4 +32,4 @@ The default view, shown when the app opens.
 
 ## Keyboard
 
-Tab moves between the search box, the Add button and the grid. Arrows move between tiles. Enter / Shift+Enter / `E` act on the focused tile. Esc closes the topmost dialog. Returning from the editor keeps the search text and the grid position.
+Tab moves between the search box, the Add button and the grid. Arrows move between tiles, one tile per press: up/down to the next tile in the same column; left/right to the topmost tile in the next column that sits beside the current one (vertically overlapping), else the vertically nearest one. Example: a tall tile beside five short ones — right from the tall tile goes to the top short one, left from any short one goes back to the tall one. Enter / Shift+Enter / `E` act on the focused tile. Esc closes the topmost dialog. Returning from the editor keeps the search text and the grid position.

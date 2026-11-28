@@ -164,7 +164,7 @@ impl Gallery {
                 Key::ArrowRight,
             ];
             let pressed = ui.input(|inp| arrows.into_iter().find(|k| inp.key_pressed(*k)));
-            if let Some(next) = pressed.and_then(|key| self.neighbour(i, key)) {
+            if let Some(next) = pressed.and_then(|key| neighbour(&self.layout, i, key)) {
                 self.current = Some(next);
                 self.focus_pending = true;
                 ui.ctx().request_repaint();
@@ -191,52 +191,10 @@ impl Gallery {
         });
     }
 
-    /// The tile an arrow key moves to: up/down within the column, left/right to the
-    /// vertically closest tile in the next column.
-    fn neighbour(&self, i: usize, key: Key) -> Option<usize> {
-        let r = self.layout[i];
-        let col = |r: &Rect| (r.min.x / (COL + GAP)).round() as i32;
-        let others = self.layout.iter().enumerate().filter(|&(j, _)| j != i);
-        let found = match key {
-            Key::ArrowUp => others
-                .filter(|(_, o)| col(o) == col(&r) && o.min.y < r.min.y)
-                .max_by(|a, b| a.1.min.y.total_cmp(&b.1.min.y)),
-            Key::ArrowDown => others
-                .filter(|(_, o)| col(o) == col(&r) && o.min.y > r.min.y)
-                .min_by(|a, b| a.1.min.y.total_cmp(&b.1.min.y)),
-            _ => {
-                let target = col(&r) + if key == Key::ArrowLeft { -1 } else { 1 };
-                let dist = |o: &Rect| (o.center().y - r.center().y).abs();
-                others
-                    .filter(|(_, o)| col(o) == target)
-                    .min_by(|a, b| dist(a.1).total_cmp(&dist(b.1)))
-            }
-        };
-        found.map(|(j, _)| j)
-    }
-
-    /// Masonry: each tile goes into the currently shortest column. Sizes are whole points.
     fn relayout(&mut self, width: f32) {
-        let cols = ((width + GAP) / (COL + GAP)).floor().max(1.0) as usize;
-        let mut heights = vec![0.0f32; cols];
-        self.layout = self
-            .items
-            .iter()
-            .map(|item| {
-                let [w, h] = item.size.unwrap_or([1, 1]);
-                let height = (COL * h as f32 / w as f32).round().max(8.0);
-                let c = (0..cols)
-                    .min_by(|a, b| heights[*a].total_cmp(&heights[*b]))
-                    .unwrap_or(0);
-                let r = Rect::from_min_size(
-                    pos2(c as f32 * (COL + GAP), heights[c]),
-                    vec2(COL, height),
-                );
-                heights[c] += height + GAP;
-                r
-            })
-            .collect();
-        self.content_height = heights.iter().copied().fold(0.0, f32::max);
+        let (layout, height) = masonry(self.items.iter().map(|item| item.size), width);
+        self.layout = layout;
+        self.content_height = height;
         self.layout_width = Some(width);
     }
 
@@ -379,6 +337,57 @@ fn flash_label(ui: &mut egui::Ui, r: Rect, text: &str) {
     ui.put(rect.shrink2(vec2(4.0, 1.0)), label);
 }
 
+/// Masonry: each tile goes into the currently shortest column (the leftmost on a tie).
+/// Returns tile rects and the content height. Sizes are whole points.
+fn masonry(sizes: impl Iterator<Item = Option<[u32; 2]>>, width: f32) -> (Vec<Rect>, f32) {
+    let cols = ((width + GAP) / (COL + GAP)).floor().max(1.0) as usize;
+    let mut heights = vec![0.0f32; cols];
+    let layout = sizes
+        .map(|size| {
+            let [w, h] = size.unwrap_or([1, 1]);
+            let height = (COL * h as f32 / w as f32).round().max(8.0);
+            let c = (0..cols)
+                .min_by(|a, b| heights[*a].total_cmp(&heights[*b]))
+                .unwrap_or(0);
+            let r =
+                Rect::from_min_size(pos2(c as f32 * (COL + GAP), heights[c]), vec2(COL, height));
+            heights[c] += height + GAP;
+            r
+        })
+        .collect();
+    (layout, heights.iter().copied().fold(0.0, f32::max))
+}
+
+/// The tile an arrow key moves to from tile `i`. Up/down: the next tile in the same column.
+/// Left/right: in the next column, the topmost tile beside this one (vertically overlapping),
+/// else the vertically closest tile.
+fn neighbour(layout: &[Rect], i: usize, key: Key) -> Option<usize> {
+    let r = layout[i];
+    let col = |r: &Rect| (r.min.x / (COL + GAP)).round() as i32;
+    let others = layout.iter().enumerate().filter(|&(j, _)| j != i);
+    let found = match key {
+        Key::ArrowUp => others
+            .filter(|(_, o)| col(o) == col(&r) && o.min.y < r.min.y)
+            .max_by(|a, b| a.1.min.y.total_cmp(&b.1.min.y)),
+        Key::ArrowDown => others
+            .filter(|(_, o)| col(o) == col(&r) && o.min.y > r.min.y)
+            .min_by(|a, b| a.1.min.y.total_cmp(&b.1.min.y)),
+        _ => {
+            let target = col(&r) + if key == Key::ArrowLeft { -1 } else { 1 };
+            let column: Vec<_> = others.filter(|(_, o)| col(o) == target).collect();
+            let beside = |o: &Rect| o.min.y < r.max.y && o.max.y > r.min.y;
+            let dist = |o: &Rect| (o.center().y - r.center().y).abs();
+            column
+                .iter()
+                .filter(|(_, o)| beside(o))
+                .min_by(|a, b| a.1.min.y.total_cmp(&b.1.min.y))
+                .or_else(|| column.iter().min_by(|a, b| dist(a.1).total_cmp(&dist(b.1))))
+                .copied()
+        }
+    };
+    found.map(|(j, _)| j)
+}
+
 /// The frame showing at `now` on a looping clock, and how long it stays (`None` for a still image).
 fn current_frame(anim: &Anim, now: Duration) -> (&TextureHandle, Option<Duration>) {
     if anim.frames.len() < 2 || anim.total.is_zero() {
@@ -415,4 +424,72 @@ fn labels(items: &[Item]) -> Vec<String> {
             format!("{} ({folder})", item.name)
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Two columns: a tall tile 1 beside five short tiles 2-6, then 7 beside 8 (1-based, as drawn):
+    /// ```text
+    /// 1 2
+    /// 1 3
+    /// 1 4
+    /// 1 5
+    /// 1 6
+    /// 7 8
+    /// ```
+    fn tall_beside_short() -> Vec<Rect> {
+        let short = Some([64, 8]); // the minimum tile height
+        let tall = Some([64, 5 * 8 + 4 * GAP as u32]); // exactly as high as five short tiles
+        let sizes = [tall, short, short, short, short, short, short, short];
+        let (layout, _) = masonry(sizes.into_iter(), 2.0 * COL + GAP);
+        layout
+    }
+
+    /// Item number as drawn (1-based) after pressing `key` on item `from`.
+    fn press(layout: &[Rect], from: usize, key: Key) -> Option<usize> {
+        neighbour(layout, from - 1, key).map(|i| i + 1)
+    }
+
+    #[test]
+    fn masonry_fills_the_shortest_column() {
+        let layout = tall_beside_short();
+        let column = |r: &Rect| if r.min.x == 0.0 { 1 } else { 2 };
+        let columns: Vec<_> = layout.iter().map(column).collect();
+        assert_eq!(
+            columns,
+            [1, 2, 2, 2, 2, 2, 1, 2],
+            "items landed in the wrong columns"
+        );
+    }
+
+    #[test]
+    fn moving_right_from_a_tall_tile_goes_to_the_top_tile_beside_it() {
+        assert_eq!(press(&tall_beside_short(), 1, Key::ArrowRight), Some(2));
+    }
+
+    #[test]
+    fn moving_left_from_any_tile_beside_a_tall_tile_goes_to_it() {
+        let layout = tall_beside_short();
+        for from in 2..=6 {
+            assert_eq!(press(&layout, from, Key::ArrowLeft), Some(1), "from {from}");
+        }
+    }
+
+    #[test]
+    fn moving_sideways_below_a_tall_tile_stays_on_that_row() {
+        let layout = tall_beside_short();
+        assert_eq!(press(&layout, 7, Key::ArrowRight), Some(8), "right from 7");
+        assert_eq!(press(&layout, 8, Key::ArrowLeft), Some(7), "left from 8");
+    }
+
+    #[test]
+    fn moving_up_and_down_stays_in_the_column() {
+        let layout = tall_beside_short();
+        assert_eq!(press(&layout, 1, Key::ArrowDown), Some(7), "down from 1");
+        assert_eq!(press(&layout, 6, Key::ArrowDown), Some(8), "down from 6");
+        assert_eq!(press(&layout, 3, Key::ArrowUp), Some(2), "up from 3");
+        assert_eq!(press(&layout, 2, Key::ArrowUp), None, "up from the top row");
+    }
 }
