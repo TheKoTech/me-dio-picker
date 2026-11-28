@@ -10,4 +10,4 @@
 
 ## Next step
 
-User confirmed copying works; ask them to retry arrow-key navigation after the cascade fix. Then feat-007 (fuzzy search) or feat-006 (video tiles).
+feat-008 is confirmed complete by the user. Start feat-007 (fuzzy search over names; tags once the index exists), then feat-006 (video tiles).
