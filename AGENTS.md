@@ -1,8 +1,8 @@
 # me-dio-picker
 
-Desktop app in Rust, modelled on Discord's favourite-GIFs picker. It keeps a local library of GIFs, images and videos searchable by tag or alias. Clicking, selecting or dragging an item pastes or copies either the file or its hosting URL (Tenor or similar).
+Rust app (`mdp`), modelled on Discord's favourite-GIFs picker. It keeps a self-contained library folder of GIFs, images and videos, searchable by name and tag. Clicking an item copies the file; Shift+click copies its hosting URL (Tenor or similar). Licence GPL-3.0-or-later.
 
-**Status:** pre-code. No Cargo project, no GUI stack yet.
+**Status:** pre-code. Product spec settled in [docs/spec/](docs/spec/README.md); GUI stack not chosen, no Cargo project yet.
 
 This is a Bay-synced repository: load the `workstation` skill. Cargo, builds, tests and Git run on the workstation (Arch Linux, Hyprland/Wayland) through `workstation.exec` / `workstation.git`, never on the server copy.
 
@@ -10,7 +10,7 @@ This is a Bay-synced repository: load the `workstation` skill. Cargo, builds, te
 
 1. `workstation.info`, then `git log --oneline -5`.
 2. Read [docs/progress.md](docs/progress.md) (current state, next step) and [docs/feature_list.json](docs/feature_list.json) (feature status and evidence). Work on one feature at a time.
-3. Read what the feature touches: [docs/SPEC.md](docs/SPEC.md) for product behaviour, [docs/DECISIONS.md](docs/DECISIONS.md) for technical choices, [docs/TODO.md](docs/TODO.md) for open questions.
+3. Read what the feature touches: [docs/spec/](docs/spec/README.md) for product behaviour, [docs/DECISIONS.md](docs/DECISIONS.md) for technical choices, [docs/TODO.md](docs/TODO.md) for open questions.
 
 ## Who decides
 
@@ -38,8 +38,8 @@ Work directly on `master`. When a feature passes verification, commit without as
 
 The goal: at any point an agent can find what each part of the app is for, quickly, without reading one giant file.
 
-- `docs/TODO.md` holds only open questions. When one is settled, move it to `DECISIONS.md` (technical) or `SPEC.md` (product).
-- Split a doc into a folder when it grows past a few screens or mixes topics, e.g. `docs/SPEC.md` → `docs/spec/README.md` (index) + `docs/spec/<area>.md`. Update links here.
+- `docs/TODO.md` holds only open questions. When one is settled, move it to `DECISIONS.md` (technical) or `spec/` (product).
+- Split a doc into a folder when it grows past a few screens or mixes topics, as `docs/spec/` already is (an index `README.md` + one file per area). Update links here.
 - Each Rust module starts with a `//!` comment saying what it is for and linking to its spec or decision. Code says what; docs say why.
 - Keep this file short: routing and invariants only.
 

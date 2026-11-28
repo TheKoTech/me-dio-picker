@@ -11,16 +11,20 @@
     {
       "id": "feat-002",
       "name": "Product spec, round 1",
-      "description": "Grill the user on the 'Product / spec' section of docs/TODO.md; write answers into docs/SPEC.md",
-      "dependencies": ["feat-001"],
-      "status": "not-started",
-      "evidence": ""
+      "description": "Grill the user on product/UX; write the answers into docs/spec/",
+      "dependencies": [
+        "feat-001"
+      ],
+      "status": "done",
+      "evidence": "Four grilling rounds with the user on 2026-11-28 (Q1-Q42); answers in docs/spec/, deferred items in docs/spec/future.md"
     },
     {
       "id": "feat-003",
       "name": "GUI stack choice",
       "description": "Research the 'Tech research' GUI-stack criteria against the spec, recommend one stack, get user confirmation, record in docs/DECISIONS.md",
-      "dependencies": ["feat-002"],
+      "dependencies": [
+        "feat-002"
+      ],
       "status": "not-started",
       "evidence": ""
     },
@@ -28,15 +32,19 @@
       "id": "feat-004",
       "name": "Cargo scaffold and verification gate",
       "description": "Create the Cargo project and workspace layout, define verification commands in AGENTS.md, decide how agents see the running GUI (grim screenshots, headless UI tests)",
-      "dependencies": ["feat-003"],
+      "dependencies": [
+        "feat-003"
+      ],
       "status": "not-started",
       "evidence": ""
     },
     {
       "id": "feat-005",
       "name": "First user-facing feature",
-      "description": "Placeholder: pick from docs/SPEC.md once it exists",
-      "dependencies": ["feat-004"],
+      "description": "Placeholder: pick the first MVP slice from docs/spec/ once the stack exists",
+      "dependencies": [
+        "feat-004"
+      ],
       "status": "not-started",
       "evidence": ""
     }

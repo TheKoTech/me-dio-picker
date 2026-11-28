@@ -25,7 +25,7 @@ fn search_and_edit_flow() {
 
 ## What they cover first
 
-- Never losing user input (see `docs/SPEC.md`).
+- Never losing user input (see `docs/spec/README.md`).
 - Search, ranking and filtering over a realistic library.
 - Import and the output actions (copy file, copy URL, drag out), as far as the platform allows them to be automated.
 
