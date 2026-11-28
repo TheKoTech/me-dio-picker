@@ -47,8 +47,8 @@
 - [ ] Fix the `workstation` MCP connection (it failed this session); confirm the workstation has a Rust toolchain and the GUI/system libs
 - [ ] `git init` + remote, branch policy, commit message convention and language
 - [ ] Canonical agent file: `AGENTS.md` (as in survey-frontend) vs `CLAUDE.md`; symlink one to the other?
-- [ ] Port from `../survey-frontend` (case by case; `docs/` is committed here): work-folder layout, `task-workflow` PLAN/PROGRESS, `backup-harness.py`, handoff rules
-- [ ] Drop the survey-specific parts: Angular/Nx, OpenAPI refetch, internet demo, Taiga UI, MR templates, Russian team artefacts, `maxim-commit`
+- [ ] Go through `../survey-frontend` conventions one by one with the user (adopt / adapt / drop): work-folder layout, `task-workflow` PLAN/PROGRESS, `backup-harness.py`, handoff rules
+- [ ] Likely irrelevant, but confirm: Angular/Nx, OpenAPI refetch, internet demo, Taiga UI, MR templates, Russian team artefacts, `maxim-commit`
 - [ ] Verification gate commands: `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo build`, `cargo test`; test policy (survey forbids tests unless asked, so keep that?)
 - [ ] How the agent sees the running GUI: screenshots on the workstation, `run` skill, egui_kittest or similar headless UI tests
 - [ ] Rust code-style skill/rules (equivalent of `angular-codestyle`)

@@ -12,4 +12,4 @@ Pre-code. There is no Cargo project and no chosen GUI stack yet, so there are no
 
 ## Harness
 
-This is a Bay-synced repository. Builds, cargo, and git run on the workstation through the `workstation` skill/MCP, not on the server copy. Parts of the `../survey-frontend` agent harness may be adopted, each decided case by case. Unlike there, `docs/` is committed. Present a plan before implementing anything.
+This is a Bay-synced repository. Builds, cargo, and git run on the workstation through the `workstation` skill/MCP, not on the server copy. `../survey-frontend` is the reference harness. Treat each of its conventions as "maybe the same here": ask the user before adopting or dropping it, never assume. Already decided: `docs/` is committed (not `.docs/`). Present a plan before implementing anything.
