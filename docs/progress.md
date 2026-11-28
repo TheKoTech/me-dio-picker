@@ -10,4 +10,4 @@
 
 ## Next step
 
-Ask the user to run `cargo run --release -p mdp` with some GIFs in `~/Pictures/Me Dio Gallery` and report how the grid looks and feels (we can't view it). Then pick one of feat-006 (video tiles), feat-007 (fuzzy search), feat-008 (copy actions + keyboard); feat-007 or feat-008 make the app usable soonest.
+The user ran the grid on real media: it renders nicely. Pick one of feat-006 (video tiles), feat-007 (fuzzy search), feat-008 (copy actions + keyboard); feat-007 or feat-008 make the app usable soonest.

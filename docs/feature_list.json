@@ -46,7 +46,7 @@
         "feat-004"
       ],
       "status": "done",
-      "evidence": "2026-11-28 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK (e2e gallery.rs + startup.rs, core library.rs + preview.rs; gallery labels and scan order tests checked to fail when their rule is broken). Scan of 20k files: 38 ms warm. Not yet looked at in a real window by the user."
+      "evidence": "2026-11-28 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK (e2e gallery.rs + startup.rs, core library.rs + preview.rs; gallery labels and scan order tests checked to fail when their rule is broken). Scan of 20k files: 38 ms warm. User ran it with 11 real images (9 GIFs, 2 JPEGs): render nicely; styling inconsistent but provisional."
     },
     {
       "id": "feat-006",

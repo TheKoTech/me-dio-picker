@@ -22,3 +22,4 @@ Product and UX behaviour decided by the user. This index holds scope and the rul
 - **Never lose user input.** Anything the user typed or chose survives navigation, dialogs, toggles and hiding. Example: gallery search text survives opening an item's editor and closing it.
 - **Web-like accessibility, native freedom where web standards don't apply.** Tab moves focus, arrows move within the grid, Enter activates the focused control, Esc closes the topmost dialog or overlay. Every action can be done from the keyboard and every action has a visible UI path (no keyboard-only or hidden-gesture-only features).
 - The app is a normal window and stays open until the user closes it.
+- **Visual style is provisional** until the user delivers a design. Until then the agent improvises styling freely (pixel theme from the spike as the base); don't spend effort polishing or unifying it.
