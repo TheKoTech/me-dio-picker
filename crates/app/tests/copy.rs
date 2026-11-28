@@ -50,21 +50,26 @@ fn clicking_a_tile_copies_its_file() {
 fn the_grid_is_reachable_and_usable_from_the_keyboard() {
     let tmp = tempfile::tempdir().unwrap();
     let library = tmp.path().join("library");
-    // Two items: they land side by side in the first two columns.
-    place("wide.png", &library.join("a.png"));
-    place("tall.gif", &library.join("b.gif"));
+    // 30 equal squares: several rows and columns at any window width the test can get.
+    let names: Vec<String> = (0..30).map(|n| format!("n{n}")).collect();
+    for name in &names {
+        place("square.jpg", &library.join(format!("{name}.jpg")));
+    }
     let clipboard = FakeClipboard::default();
     let mut harness = start(library.clone(), clipboard.clone());
-    wait_for(&mut harness, "b");
+    wait_for(&mut harness, "n29");
     let focused = |harness: &egui_kittest::Harness<mdp::App>| {
-        ["a", "b"].into_iter().find(|name| {
-            harness
-                .get_by_role_and_label(Role::Button, name)
-                .is_focused()
-        })
+        names
+            .iter()
+            .find(|name| {
+                // Off-screen tiles aren't drawn (virtualized grid), so they may be absent.
+                harness
+                    .query_by_role_and_label(Role::Button, name)
+                    .is_some_and(|tile| tile.is_focused())
+            })
+            .cloned()
     };
-    let first = focused(&harness);
-    assert_eq!(first, None, "a tile has focus before Tab");
+    assert_eq!(focused(&harness), None, "a tile has focus before Tab");
 
     // Section: Tab moves from the search box into the grid
     harness.key_press(Key::Tab);
@@ -74,18 +79,30 @@ fn the_grid_is_reachable_and_usable_from_the_keyboard() {
     // Section: Enter copies the focused tile's file
     harness.key_press(Key::Enter);
     harness.run();
-    let path = |name: &str| library.join(if name == "a" { "a.png" } else { "b.gif" });
+    let path = library.join(format!("{first}.jpg"));
     assert_eq!(
         clipboard.copied(),
-        [path(first)],
+        [path],
         "Enter did not copy the focused tile"
     );
 
-    // Section: an arrow key moves focus to the neighbouring tile (the first Tab stop is top-left)
-    harness.key_press(Key::ArrowRight);
-    harness.run();
-    let second = focused(&harness).expect("arrow key lost the focus");
-    assert_ne!(second, first, "arrow key did not move the focus");
+    // Section: each arrow press moves exactly one step, so opposite presses come back
+    for (there, back) in [
+        (Key::ArrowRight, Key::ArrowLeft),
+        (Key::ArrowDown, Key::ArrowUp),
+    ] {
+        harness.key_press(there);
+        harness.run();
+        let moved = focused(&harness).expect("arrow key lost the focus");
+        assert_ne!(moved, first, "{there:?} did not move the focus");
+        harness.key_press(back);
+        harness.run();
+        let returned = focused(&harness).expect("arrow key lost the focus");
+        assert_eq!(
+            returned, first,
+            "{there:?} then {back:?} moved more than one step"
+        );
+    }
 
     // Section: Shift+Tab goes back to the search box
     harness.key_press_modifiers(Modifiers::SHIFT, Key::Tab);

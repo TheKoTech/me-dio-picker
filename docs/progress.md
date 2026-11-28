@@ -10,4 +10,4 @@
 
 ## Next step
 
-Ask the user whether pasting a copied GIF into Discord works and stays animated (unverified; if not, see DECISIONS "copy actions" for alternatives). Then feat-007 (fuzzy search) or feat-006 (video tiles).
+User confirmed copying works; ask them to retry arrow-key navigation after the cascade fix. Then feat-007 (fuzzy search) or feat-006 (video tiles).

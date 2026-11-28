@@ -139,6 +139,10 @@ impl Gallery {
             self.focus_pending = false;
             resp.request_focus();
             resp.scroll_to_me(None);
+            // egui applies the arrow lock below only from the next frame on; make sure it runs.
+            ui.ctx().request_repaint();
+            // This frame's arrow key already moved focus here; acting on it again would cascade.
+            return;
         }
         // Click or Enter (egui turns Enter on a focused widget into a click); Shift picks the URL.
         if resp.clicked() {

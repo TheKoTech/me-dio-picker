@@ -76,7 +76,7 @@
         "feat-005"
       ],
       "status": "done",
-      "evidence": "2026-11-28 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK (new e2e tests/copy.rs: click copies, Shift+click without URL, Tab into grid, Enter copies, arrows move focus, Shift+Tab back; arrow test checked to fail when navigation is broken). Real clipboard paste into Discord not yet verified by the user."
+      "evidence": "2026-11-28 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK (new e2e tests/copy.rs: click copies, Shift+click without URL, Tab into grid, Enter copies, each arrow press moves one step on a 30-tile grid, Shift+Tab back; checked to fail without the cascade fix). Fix 2026-11-28: user reported Right/Down skipping to the last column/row (focus moved within one frame and the same key press was handled again). User confirmed copying works."
     }
   ]
 }
