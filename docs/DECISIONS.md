@@ -2,6 +2,12 @@
 
 Agent-made technical and architectural choices; the user may override any of them. Entry format: what was chosen, why, what was rejected. Newest first. Split into `docs/decisions/<topic>.md` when this file grows.
 
+## 2026-11-28: workspace layout and verification
+
+- **Chosen:** a Cargo workspace with `crates/core` (`mdp-core`, no UI dependencies) and `crates/app` (`mdp`: library plus binary, so `egui_kittest` tests drive the real `App`). `spikes/` is excluded from the workspace. Gate: `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`. End-to-end tests use headless `egui_kittest` queries by accessible name.
+- **Why:** the core stays reusable for an Android frontend and testable without a window; tests find widgets the way assistive tech does, which also enforces accessibility; no screenshots (user rule).
+- **Rejected:** a single crate (couples logic to egui); snapshot/screenshot tests (need image viewing).
+
 ## 2026-11-28: GUI stack is egui + eframe (user confirmed)
 
 - **Chosen:** egui with eframe (wgpu renderer), pure Rust. Planned split: a UI-free core crate (library, index, search, media pipeline, preview cache, clipboard) and a thin egui app crate.

@@ -1,0 +1,15 @@
+[package]
+name = "mdp"
+description = "me-dio-picker: a local GIF, image and video picker"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+mdp-core.workspace = true
+eframe.workspace = true
+
+[dev-dependencies]
+egui_kittest.workspace = true

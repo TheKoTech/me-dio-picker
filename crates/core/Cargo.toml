@@ -1,0 +1,11 @@
+[package]
+name = "mdp-core"
+description = "UI-free core of me-dio-picker: library folder, index, search, media pipeline"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+directories.workspace = true

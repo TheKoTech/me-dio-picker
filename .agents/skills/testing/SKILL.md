@@ -22,4 +22,10 @@ These rules *usually* raise test value. If following one lowers it or makes no d
 - `fixtures.md`: building test data (the Rust equivalent of mock factories)
 - `integration.md`: writing integration and e2e tests
 
-TODO once the stack exists: concrete tooling (test crates, GUI test harness, where fixtures live, how to run e2e on the workstation).
+## Tooling
+
+- Run tests with `cargo test --workspace` through `workstation.exec`.
+- End-to-end UI tests live in `crates/app/tests/` and drive the real `mdp::App` through `egui_kittest` (`Harness::new_eframe`). Find widgets the way a screen reader would: by accessible name (`get_by_label`) or role, never by internal state. Give widgets accessible names (`Response::accessible_name`) as you build them.
+- Never use screenshot or snapshot tests that need someone to look at images (see AGENTS.md).
+- Unit tests sit next to the code in `#[cfg(test)] mod tests`.
+- Check that a new test can fail: break the rule it protects once and watch it fail.

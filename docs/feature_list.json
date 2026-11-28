@@ -30,18 +30,18 @@
     },
     {
       "id": "feat-004",
-      "name": "Cargo scaffold and verification gate",
-      "description": "Create the Cargo workspace (core crate + egui app crate), define verification commands in AGENTS.md and the testing skill (egui_kittest), first ported pieces from the spike (pixel widgets, preview cache)",
+      "name": "Cargo workspace and verification gate",
+      "description": "Workspace with mdp-core and mdp (egui app), pixel theme ported from the spike, verification commands in AGENTS.md, egui_kittest end-to-end test harness",
       "dependencies": [
         "feat-003"
       ],
-      "status": "not-started",
-      "evidence": ""
+      "status": "done",
+      "evidence": "2026-11-28 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK (startup e2e test passes, and fails when startup focus is disabled)"
     },
     {
       "id": "feat-005",
-      "name": "First user-facing feature",
-      "description": "Placeholder: pick the first MVP slice from docs/spec/ once the stack exists",
+      "name": "Library scan and gallery grid",
+      "description": "Scan the library folder recursively (docs/spec/library.md), show items in the virtualized animated masonry grid with the preview cache and pixel widgets ported properly from the spike (docs/spec/gallery.md layout)",
       "dependencies": [
         "feat-004"
       ],

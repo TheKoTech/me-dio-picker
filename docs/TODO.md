@@ -15,7 +15,4 @@ Product spec is settled in [spec/](spec/README.md). Technical items are the agen
 - [ ] Packaging: AUR / AppImage / Flatpak first; Android later
 
 ## Harness / project setup
-- [ ] Verification gate commands (expected `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo build`, `cargo test`), once the stack is chosen
-- [ ] How the agent verifies the running GUI without viewing it (no screenshots, see AGENTS.md): egui_kittest queries, metrics, user checks
 - [ ] Rust code-style rules (clippy/rustfmt config, or a project skill if defaults aren't enough)
-- [ ] Workspace layout: single crate vs workspace (core library / storage / GUI split)

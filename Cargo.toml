@@ -1,0 +1,17 @@
+[workspace]
+resolver = "3"
+members = ["crates/core", "crates/app"]
+exclude = ["spikes"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/TheKoTech/me-dio-picker"
+publish = false
+
+[workspace.dependencies]
+mdp-core = { path = "crates/core" }
+directories = "6"
+eframe = "0.37"
+egui_kittest = { version = "0.37", features = ["eframe"] }

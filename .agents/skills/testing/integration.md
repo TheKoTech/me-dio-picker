@@ -9,7 +9,7 @@ The unit-test rule "one test, one unit of behaviour" does not apply. Unit tests 
 ```rust
 #[test]
 fn search_and_edit_flow() {
-    let app = TestApp::launch_with_library(/* … */);
+    let mut harness = Harness::new_eframe(|cc| mdp::App::new(cc));
 
     // Section: search finds items by alias
     // Section: ranking puts recently used items first
@@ -29,4 +29,4 @@ fn search_and_edit_flow() {
 - Search, ranking and filtering over a realistic library.
 - Import and the output actions (copy file, copy URL, drag out), as far as the platform allows them to be automated.
 
-TODO once the stack exists: the harness (`TestApp` or equivalent), headless vs real-window runs, screenshots via `grim` on the workstation, and expected run time.
+The harness is `egui_kittest` running headless; see `crates/app/tests/startup.rs` for the pattern. It needs no window or screenshots. A real-window benchmark exists in `spikes/egui-pixel/bench.sh`.

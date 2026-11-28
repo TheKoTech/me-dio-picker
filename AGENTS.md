@@ -2,7 +2,7 @@
 
 Rust app (`mdp`), modelled on Discord's favourite-GIFs picker. It keeps a self-contained library folder of GIFs, images and videos, searchable by name and tag. Clicking an item copies the file; Shift+click copies its hosting URL (Tenor or similar). Licence GPL-3.0-or-later.
 
-**Status:** pre-code. Product spec in [docs/spec/](docs/spec/README.md); stack is egui + eframe ([DECISIONS](docs/DECISIONS.md)); only a spike exists (`spikes/egui-pixel/`), no app crate yet.
+**Status:** pre-code. Product spec in [docs/spec/](docs/spec/README.md); stack is egui + eframe ([DECISIONS](docs/DECISIONS.md)); Cargo workspace in `crates/` (see Layout).
 
 This is a Bay-synced repository: load the `workstation` skill. Cargo, builds, tests and Git run on the workstation (Arch Linux, Hyprland/Wayland) through `workstation.exec` / `workstation.git`, never on the server copy.
 
@@ -30,7 +30,19 @@ This repository is AI-first. The user is a JS/TS web developer, not a Rust devel
 
 ## Verification
 
-TODO: define once the stack is chosen (expected: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo build`, `cargo test`, run through `workstation.exec`). Until then there is nothing to run. Never claim a feature is done without recording the checks that ran, and their results, in `docs/feature_list.json` `evidence`.
+Run through `workstation.exec` from the repository root, in this order, and fix failures before claiming done:
+
+1. `cargo fmt --all --check`
+2. `cargo clippy --workspace --all-targets -- -D warnings`
+3. `cargo test --workspace` (includes the egui_kittest end-to-end tests in `crates/app/tests/`)
+
+`cargo clippy` already compiles everything, so there is no separate build step. Record the checks that ran, and their results, in `docs/feature_list.json` `evidence`. `spikes/` is outside the workspace and not part of the gate.
+
+## Layout
+
+- `crates/core` (`mdp-core`): UI-free logic: library folder, index, search, media pipeline.
+- `crates/app` (`mdp`): the egui app and the `mdp` binary; `src/theme.rs` holds the pixel theme and its unit rule.
+- `spikes/`: throwaway experiments, kept for reference and benchmarks.
 
 ## Git
 
