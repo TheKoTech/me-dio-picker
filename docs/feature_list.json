@@ -21,17 +21,17 @@
     {
       "id": "feat-003",
       "name": "GUI stack choice",
-      "description": "Research the 'Tech research' GUI-stack criteria against the spec, recommend one stack, get user confirmation, record in docs/DECISIONS.md",
+      "description": "Research GUI stacks, spike the most promising one, get user confirmation, record in docs/DECISIONS.md",
       "dependencies": [
         "feat-002"
       ],
-      "status": "not-started",
-      "evidence": ""
+      "status": "done",
+      "evidence": "spikes/egui-pixel spike + bench.sh on the workstation 2026-11-28; numbers in docs/DECISIONS.md; user confirmed egui"
     },
     {
       "id": "feat-004",
       "name": "Cargo scaffold and verification gate",
-      "description": "Create the Cargo project and workspace layout, define verification commands in AGENTS.md, decide how agents see the running GUI (grim screenshots, headless UI tests)",
+      "description": "Create the Cargo workspace (core crate + egui app crate), define verification commands in AGENTS.md and the testing skill (egui_kittest), first ported pieces from the spike (pixel widgets, preview cache)",
       "dependencies": [
         "feat-003"
       ],

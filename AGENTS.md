@@ -2,7 +2,7 @@
 
 Rust app (`mdp`), modelled on Discord's favourite-GIFs picker. It keeps a self-contained library folder of GIFs, images and videos, searchable by name and tag. Clicking an item copies the file; Shift+click copies its hosting URL (Tenor or similar). Licence GPL-3.0-or-later.
 
-**Status:** pre-code. Product spec settled in [docs/spec/](docs/spec/README.md); GUI stack not chosen, no Cargo project yet.
+**Status:** pre-code. Product spec in [docs/spec/](docs/spec/README.md); stack is egui + eframe ([DECISIONS](docs/DECISIONS.md)); only a spike exists (`spikes/egui-pixel/`), no app crate yet.
 
 This is a Bay-synced repository: load the `workstation` skill. Cargo, builds, tests and Git run on the workstation (Arch Linux, Hyprland/Wayland) through `workstation.exec` / `workstation.git`, never on the server copy.
 
@@ -25,6 +25,7 @@ This repository is AI-first. The user is a JS/TS web developer, not a Rust devel
 - Fix what you stumble on, even outside the current feature: bugs, unused code, refactors and simplifications. Mention them in the summary.
 - **Never view the user's local images or screen.** No screenshots, and no reading or viewing of image or video files on the workstation (personal folders, test runs, app output), unless the user explicitly allows it in this file. Using the user's media as test input for code (decoding, benchmarks) is fine. Judge visual results by metrics, or ask the user to look.
 - **Never lose user input.** State the user typed or chose survives navigation, dialogs, toggles and hiding. Example: text in the gallery search stays after opening an item's editor and closing it.
+- First make it work, then make it right, then make it good. Quick tools are fine (save a useful benchmark or experiment as a reproducible script, like `spikes/egui-pixel/bench.sh`); refactor them once they prove useful.
 - Tests: decide when they are worth it, following the project `testing` skill. Prefer integration/e2e tests over trivial unit tests.
 
 ## Verification
