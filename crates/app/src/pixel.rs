@@ -1,21 +1,33 @@
 //! Pixel-art drawing helpers and small widgets (ported from `spikes/egui-pixel`). All sizes are
 //! in points, which the theme's 2x zoom maps to 2x2 screen pixels (unit rule in `theme.rs`).
+//! Text metrics take the font size, because text comes in several sizes (`theme::XS`..`XL`).
 
 use crate::theme;
 use eframe::egui::{
     self, Color32, ImageSource, Painter, Rect, Response, Sense, TextEdit, Ui, pos2, vec2,
 };
 
-/// Height of inputs and buttons. With [`text_top`], this leaves the same gap above and below
-/// the capitals (20 - 2 border - 8 capitals = 5 + 5).
-pub const ROW: f32 = 20.0;
-/// Height of small labels drawn over media (Edit, "Copied"): 2 + 2 around the capitals.
-pub const SMALL: f32 = 14.0;
-/// Height Departure Mono lays out one line of text with.
-const LINE: f32 = 14.0;
-/// Departure Mono draws capitals from 3 to 11 points below a line's top.
-const CAP_TOP: f32 = 3.0;
-const CAP_HEIGHT: f32 = 8.0;
+/// Height of inputs and buttons (`theme::M` text, centred with [`text_top`]).
+pub const ROW: f32 = 16.0;
+/// Height of small labels drawn over media (Edit, "Copied"; `theme::XS` text).
+pub const SMALL: f32 = 11.0;
+/// Size of the icons (assets/icons: 8x8 pixel art, so whole points keep them sharp).
+pub const ICON: f32 = 8.0;
+/// Departure Mono's vertical metrics as a share of the font size (550 units per em: ascent 550,
+/// descent 150, capitals 400). A line is ascent plus descent; capitals start below the ascent.
+const LINE: f32 = 700.0 / 550.0;
+const CAP_TOP: f32 = 150.0 / 550.0;
+const CAP_HEIGHT: f32 = 400.0 / 550.0;
+
+/// Nearest screen pixel (half a point), where egui draws text crisply.
+fn snap(points: f32) -> f32 {
+    (points * theme::ZOOM).round() / theme::ZOOM
+}
+
+/// Room one line of `size` text takes in the layout, in whole points.
+pub fn line_height(size: f32) -> f32 {
+    (size * LINE).ceil()
+}
 
 /// A modal centred on whole points. egui's centred anchor can land on a half point (on an odd
 /// window size), where the whole-point widgets inside change the measured size, which moves the
@@ -31,9 +43,9 @@ pub fn modal(ctx: &egui::Context, id: egui::Id) -> egui::Modal {
     egui::Modal::new(id).area(area)
 }
 
-/// Line top for text whose capitals sit in the vertical middle of `rect`.
-pub fn text_top(rect: Rect) -> f32 {
-    (rect.min.y + (rect.height() - CAP_HEIGHT) / 2.0 - CAP_TOP).round()
+/// Line top for `size` text whose capitals sit in the vertical middle of `rect`.
+pub fn text_top(rect: Rect, size: f32) -> f32 {
+    snap(rect.min.y + (rect.height() - size * CAP_HEIGHT) / 2.0 - size * CAP_TOP)
 }
 
 pub fn tag_icon() -> ImageSource<'static> {
@@ -44,10 +56,10 @@ pub fn folder_icon() -> ImageSource<'static> {
     egui::include_image!("../assets/icons/folder.svg")
 }
 
-/// Where an 8-point icon goes on a text line starting at `y`: it fills the capitals' band,
-/// centred on the text.
-pub fn icon_top(y: f32) -> f32 {
-    y + CAP_TOP
+/// Where an [`ICON`] goes on a line of `size` text starting at `y`: centred on the capitals, on
+/// whole points.
+pub fn icon_top(y: f32, size: f32) -> f32 {
+    (y + size * CAP_TOP + (size * CAP_HEIGHT - ICON) / 2.0).round()
 }
 
 /// Draw an icon (white SVG, see assets/icons) in `color`.
@@ -74,8 +86,8 @@ pub fn input(ui: &mut Ui, edit: TextEdit, width: f32) -> Response {
     };
     stepped_frame(ui.painter(), frame, 3.0, color);
     let inner = Rect::from_min_size(
-        pos2(frame.min.x + 6.0, text_top(frame)),
-        vec2(frame.width() - 12.0, LINE),
+        pos2(frame.min.x + 6.0, text_top(frame, theme::M)),
+        vec2(frame.width() - 12.0, line_height(theme::M)),
     );
     let resp = ui.put(
         inner,
@@ -89,7 +101,7 @@ pub fn input(ui: &mut Ui, edit: TextEdit, width: f32) -> Response {
 pub fn button_width(ui: &Ui, text: &str) -> f32 {
     let text = ui
         .painter()
-        .layout_no_wrap(text.into(), theme::font(), theme::ACCENT);
+        .layout_no_wrap(text.into(), theme::font(theme::M), theme::ACCENT);
     text.size().x.round() + 12.0
 }
 
@@ -114,10 +126,10 @@ pub fn button(ui: &mut Ui, text: &str, enabled: bool) -> Response {
     }
     let text_color = if hot { theme::BG } else { color };
     p.text(
-        pos2(rect.min.x + 6.0, text_top(rect)),
+        pos2(rect.min.x + 6.0, text_top(rect, theme::M)),
         egui::Align2::LEFT_TOP,
         text,
-        theme::font(),
+        theme::font(theme::M),
         text_color,
     );
     if resp.has_focus() {
@@ -195,14 +207,15 @@ mod tests {
 
     #[test]
     fn capitals_sit_in_the_middle_of_buttons_and_labels() {
-        for height in [ROW, SMALL] {
+        for (height, size) in [(ROW, theme::M), (ROW, theme::S), (SMALL, theme::XS)] {
             let rect = Rect::from_min_size(pos2(0.0, 10.0), vec2(40.0, height));
-            let caps_top = text_top(rect) + CAP_TOP;
+            let caps_top = text_top(rect, size) + size * CAP_TOP;
             let above = caps_top - rect.min.y;
-            let below = rect.max.y - (caps_top + CAP_HEIGHT);
-            assert_eq!(
-                above, below,
-                "height {height}: {above} above, {below} below"
+            let below = rect.max.y - (caps_top + size * CAP_HEIGHT);
+            // Capitals aren't a whole number of pixels tall, so up to one pixel of difference.
+            assert!(
+                (above - below).abs() <= 1.0 / theme::ZOOM,
+                "height {height}, size {size}: {above} above, {below} below"
             );
         }
     }

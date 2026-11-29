@@ -107,7 +107,7 @@ impl AddDialog {
         let busy = running.is_some();
         let modal = pixel::modal(ctx, id).show(ctx, |ui| {
             ui.set_width(320.0);
-            ui.label("Add media");
+            ui.label(egui::RichText::new("Add media").font(theme::font(theme::L)));
             ui.add_space(8.0);
             pixel::row(ui, |ui| {
                 if pixel::button(ui, "Choose file…", !busy).clicked() {

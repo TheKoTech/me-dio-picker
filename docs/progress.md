@@ -17,9 +17,10 @@
 - feat-016 grid fills the window: done. Columns of at least 140 points widen to fill the row; previews are redone 300 ms after a resize stops; the focused or top card keeps its place. Confirmed by the user.
 - feat-017 hjkl: done. h j k l move in the grid like the arrows. Confirmed by the user.
 - feat-018 media stops while unfocused: done. Grid and editor media stop on the current frame when the window loses focus and continue from it on focus; no redraws meanwhile. Confirmed by the user.
+- feat-019 type scale: done, awaiting the user's check. Text in XS 14 / S 15 / M 16 / L 19 / XL 22 screen pixels (spec README); button and input height 16 points, media labels 11. Font demo: `cargo run --example fonts`.
 - Verification gate passes: fmt, clippy, test (e2e tests in `crates/app/tests/` with shared helpers in `tests/common/`, core tests in `crates/core/tests/`). Test media: `tests/fixtures/` (regenerate with `make.sh`).
 - Workstation: Arch Linux, Hyprland (Wayland), 16 cores, Radeon RX 9070, 240 Hz; Rust 1.97.1; ffmpeg 9.1 and ImageMagick installed.
 
 ## Next step
 
-feat-010 confirmed by the user (Imgur 403 and Klipy timeouts are host behaviour). Also confirmed: message spacing (feat-011), video tiles (feat-006), scroll position kept after the editor. Still unchecked by the user: the dialog flicker fix (feat-015, resize with a dialog open). Icons wait for the user's design (docs/spec/future.md). Packaging is in the backlog (docs/spec/future.md) until the user asks for it.
+The user checks the type scale in the app (feat-019). `crates/app/assets/PoxiaoPixel-square.ttf` is untracked (6.8 MB, demo only, no licence file); delete it or ask the user. feat-010 confirmed by the user (Imgur 403 and Klipy timeouts are host behaviour). Also confirmed: message spacing (feat-011), video tiles (feat-006), scroll position kept after the editor. Still unchecked by the user: the dialog flicker fix (feat-015, resize with a dialog open). Icons wait for the user's design (docs/spec/future.md). Packaging is in the backlog (docs/spec/future.md) until the user asks for it.

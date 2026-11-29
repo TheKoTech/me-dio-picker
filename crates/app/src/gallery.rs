@@ -26,8 +26,6 @@ const GAP: f32 = 6.0;
 const INSET: f32 = 4.0;
 /// How long the width must hold still before previews are decoded at the new size.
 const SETTLE: Duration = Duration::from_millis(300);
-/// One line of text.
-const TEXT: f32 = 11.0;
 /// Decoded previews uploaded per frame, so a burst of results can't stall a frame.
 const UPLOADS_PER_FRAME: usize = 6;
 /// How long "Copied" (or an error) stays on a card.
@@ -529,7 +527,7 @@ impl Gallery {
                 image.center(),
                 Align2::CENTER_CENTER,
                 text,
-                theme::font(),
+                theme::font(theme::M),
                 theme::DIM,
             );
         };
@@ -559,19 +557,22 @@ impl Gallery {
         let mut name = LayoutJob::default();
         let folder = item.folder.to_string_lossy();
         if self.repeated[i] && !folder.is_empty() {
-            append(&mut name, &format!("{folder}/ "), theme::DIM);
+            append(&mut name, &format!("{folder}/ "), theme::M, theme::DIM);
         }
-        append(&mut name, &item.name, theme::ACCENT);
+        append(&mut name, &item.name, theme::M, theme::ACCENT);
         let name = one_line(ui, name, image.width());
         let mut cut = name.elided;
         let y = image.max.y + 3.0;
         painter.galley(pos2(image.min.x, y), name, theme::ACCENT);
         if !item.tags.is_empty() {
-            let y = y + TEXT + 2.0;
-            let icon = Rect::from_min_size(pos2(image.min.x, pixel::icon_top(y)), vec2(8.0, 8.0));
+            let y = y + pixel::line_height(theme::M) + 2.0;
+            let icon = Rect::from_min_size(
+                pos2(image.min.x, pixel::icon_top(y, theme::S)),
+                vec2(pixel::ICON, pixel::ICON),
+            );
             pixel::icon(ui, pixel::tag_icon(), icon, theme::DIM);
             let mut tags = LayoutJob::default();
-            append(&mut tags, &item.tags.join(", "), theme::DIM);
+            append(&mut tags, &item.tags.join(", "), theme::S, theme::DIM);
             let tags = one_line(ui, tags, image.width() - 11.0);
             cut |= tags.elided;
             painter.galley(pos2(image.min.x + 11.0, y), tags, theme::DIM);
@@ -631,9 +632,9 @@ fn card_height(item: &Item, image_width: f32) -> f32 {
     let tags = if item.tags.is_empty() {
         0.0
     } else {
-        2.0 + TEXT
+        2.0 + pixel::line_height(theme::S)
     };
-    INSET + image_height(item, image_width) + 3.0 + TEXT + tags + INSET
+    INSET + image_height(item, image_width) + 3.0 + pixel::line_height(theme::M) + tags + INSET
 }
 
 fn image_rect(item: &Item, card: Rect) -> Rect {
@@ -644,9 +645,9 @@ fn image_rect(item: &Item, card: Rect) -> Rect {
     )
 }
 
-fn append(job: &mut LayoutJob, text: &str, color: Color32) {
+fn append(job: &mut LayoutJob, text: &str, size: f32, color: Color32) {
     let format = egui::TextFormat {
-        font_id: theme::font(),
+        font_id: theme::font(size),
         color,
         ..Default::default()
     };
@@ -670,7 +671,7 @@ fn edit_button(ui: &mut egui::Ui, i: usize, image: Rect) -> bool {
     let text = "Edit";
     let width = ui
         .painter()
-        .layout_no_wrap(text.into(), theme::font(), theme::BG)
+        .layout_no_wrap(text.into(), theme::font(theme::XS), theme::BG)
         .size()
         .x
         .round()
@@ -694,10 +695,10 @@ fn edit_button(ui: &mut egui::Ui, i: usize, image: Rect) -> bool {
         theme::ACCENT
     };
     p.text(
-        pos2(rect.min.x + 4.0, pixel::text_top(rect)),
+        pos2(rect.min.x + 4.0, pixel::text_top(rect, theme::XS)),
         Align2::LEFT_TOP,
         text,
-        theme::font(),
+        theme::font(theme::XS),
         color,
     );
     resp.clicked()
@@ -707,7 +708,7 @@ fn edit_button(ui: &mut egui::Ui, i: usize, image: Rect) -> bool {
 fn flash_label(ui: &mut egui::Ui, r: Rect, text: &str) {
     let width = ui
         .painter()
-        .layout_no_wrap(text.into(), theme::font(), theme::BG)
+        .layout_no_wrap(text.into(), theme::font(theme::XS), theme::BG)
         .size()
         .x
         .round()
@@ -718,11 +719,15 @@ fn flash_label(ui: &mut egui::Ui, r: Rect, text: &str) {
     );
     let rect = Rect::from_min_size(pos, vec2(width, pixel::SMALL));
     pixel::stepped_fill(ui.painter(), rect, 2.0, theme::ACCENT);
-    let label = egui::Label::new(egui::RichText::new(text).color(theme::BG))
-        .selectable(false)
-        .sense(Sense::empty());
+    let label = egui::Label::new(
+        egui::RichText::new(text)
+            .font(theme::font(theme::XS))
+            .color(theme::BG),
+    )
+    .selectable(false)
+    .sense(Sense::empty());
     let text_rect = Rect::from_min_size(
-        pos2(rect.min.x + 4.0, pixel::text_top(rect)),
+        pos2(rect.min.x + 4.0, pixel::text_top(rect, theme::XS)),
         vec2(width - 8.0, pixel::SMALL),
     );
     ui.put(text_rect, label);

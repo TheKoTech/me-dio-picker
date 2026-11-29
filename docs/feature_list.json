@@ -178,6 +178,16 @@
       ],
       "status": "done",
       "evidence": "2026-11-29 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK, 3 runs (unit anim: clock stands still while unfocused and resumes within 20 ms of where it stopped; e2e tests/gallery.rs: a GIF schedules redraws while focused, none while unfocused, again after refocus; checked to fail without the gallery change). User confirmed it works 2026-11-29 and closed it."
+    },
+    {
+      "id": "feat-019",
+      "name": "Type scale",
+      "description": "Text in five sizes (14/15/16/19/22 screen px, Departure Mono) instead of one 22 px size; layout metrics follow the font size (docs/spec/README.md#general-ui-rules, docs/DECISIONS.md#type-scale)",
+      "dependencies": [
+        "feat-005"
+      ],
+      "status": "done",
+      "evidence": "2026-11-29 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK (unit pixel: capitals centred within one screen pixel for ROW/M, ROW/S, SMALL/XS; all e2e tests). Font demo: cargo run --example fonts. Awaiting the user's visual check."
     }
   ]
 }

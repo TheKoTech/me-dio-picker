@@ -95,3 +95,9 @@ Agent-made technical and architectural choices; the user may override any of the
 - **Choice:** the grid and the editor each play media from one `anim::Clock`, which stands still while egui reports the window unfocused (`InputState::focused`) and continues from the same time on focus. While it stands still, no animation redraws are scheduled, so an unfocused window is idle.
 - **Why:** every item derives its frame from the shared clock, so stopping the clock pauses everything in place with no per-item state; showing the first frame instead would cost the same and save nothing (all frames stay on the GPU either way; freeing them would mean reloading on every refocus).
 - **Rejected:** first frame while unfocused (user preferred pausing in place, same cost); freeing frame textures while unfocused (reload hitch on refocus).
+
+## Type scale
+
+- **Choice:** `theme::XS`..`XL` are font sizes in points (14-22 screen pixels at the 2x zoom), passed to `theme::font(size)`. Text metrics in `pixel.rs` (`line_height`, `text_top`, `icon_top`) are Departure Mono's proportions (550 units per em: ascent 550, descent 150, capitals 400) times the size. Text lines start on whole screen pixels; frames, icons and layout stay on whole points, so line heights round up to whole points. Icons stay 8 points (8x8 pixel art at 2x) and centre on the capitals.
+- **Why:** the user found the native 22 px too big for an app and accepted that text leaves the pixel grid (it renders acceptably at any size in egui). `cargo run --example fonts [-- DIR]` (crates/app/examples/fonts.rs) draws every font in a folder at several sizes for comparing fonts.
+- **Rejected:** Poxiao Pixel (user preferred Departure Mono); its bitmap-only TTF draws nothing in egui 0.37 (EBDT 1-bit strikes are not rendered; colour bitmaps only); icons scaled with the text (8x8 pixel art at 1.5x would smear).

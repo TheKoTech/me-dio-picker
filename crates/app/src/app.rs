@@ -210,7 +210,11 @@ impl App {
                 .id(search_id)
                 // Spec: Enter in the search box does nothing (egui would drop focus).
                 .return_key(None)
-                .hint_text(egui::RichText::new("Query").color(theme::DIM));
+                .hint_text(
+                    egui::RichText::new("Query")
+                        .font(theme::font(theme::S))
+                        .color(theme::DIM),
+                );
             let search = pixel::input(ui, edit, width).accessible_name("Search");
             // Spec: the search box is focused when the app starts.
             if std::mem::take(&mut self.focus_search) {

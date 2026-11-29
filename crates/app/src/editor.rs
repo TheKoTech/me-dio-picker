@@ -20,6 +20,8 @@ const LABEL_WIDTH: f32 = 60.0;
 /// Extra space below each form row, on top of egui's item spacing.
 const ROW_GAP: f32 = 4.0;
 const MAX_SUGGESTIONS: usize = 8;
+/// Height of one row in the suggestion list.
+const SUGGESTION: f32 = 11.0;
 
 /// What the app does after a frame of the editor.
 pub enum Outcome {
@@ -321,7 +323,7 @@ impl Editor {
         row(ui, "Name", None, |ui| {
             let ext_width = ui
                 .painter()
-                .layout_no_wrap(ext.clone(), theme::font(), theme::DIM)
+                .layout_no_wrap(ext.clone(), theme::font(theme::S), theme::DIM)
                 .size()
                 .x;
             let width = ui.available_width() - ext_width.ceil() - 4.0;
@@ -339,9 +341,14 @@ impl Editor {
             // Painted, so it lines up with the input's text.
             let (rect, _) =
                 ui.allocate_exact_size(vec2(ext_width.ceil(), pixel::ROW), Sense::hover());
-            let at = pos2(rect.min.x.round(), pixel::text_top(rect.round()));
-            ui.painter()
-                .text(at, Align2::LEFT_TOP, &ext, theme::font(), theme::DIM);
+            let at = pos2(rect.min.x.round(), pixel::text_top(rect.round(), theme::S));
+            ui.painter().text(
+                at,
+                Align2::LEFT_TOP,
+                &ext,
+                theme::font(theme::S),
+                theme::DIM,
+            );
         });
         if let Some(e) = self.name_error(items) {
             message(ui, e, theme::ERROR);
@@ -477,7 +484,10 @@ impl Editor {
     ) -> Option<String> {
         let frame = Rect::from_min_size(
             pos2(input.min.x - 6.0, input.max.y + 4.0),
-            vec2(input.width() + 12.0, 13.0 * suggestions.len() as f32 + 4.0),
+            vec2(
+                input.width() + 12.0,
+                SUGGESTION * suggestions.len() as f32 + 4.0,
+            ),
         );
         let mut clicked = None;
         egui::Area::new(tags_id.with("suggestions"))
@@ -489,8 +499,8 @@ impl Editor {
                 pixel::stepped_frame(p, frame, 2.0, theme::ACCENT);
                 for (n, tag) in suggestions.iter().enumerate() {
                     let rect = Rect::from_min_size(
-                        frame.min + vec2(2.0, 2.0 + 13.0 * n as f32),
-                        vec2(frame.width() - 4.0, 13.0),
+                        frame.min + vec2(2.0, 2.0 + SUGGESTION * n as f32),
+                        vec2(frame.width() - 4.0, SUGGESTION),
                     );
                     let resp = ui.interact(rect, tags_id.with(n), Sense::CLICK);
                     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ListItem, true, tag));
@@ -500,10 +510,10 @@ impl Editor {
                     }
                     let color = if hot { theme::BG } else { theme::ACCENT };
                     ui.painter().text(
-                        rect.min + vec2(4.0, 1.0),
+                        pos2(rect.min.x + 4.0, pixel::text_top(rect, theme::M)),
                         Align2::LEFT_TOP,
                         tag,
-                        theme::font(),
+                        theme::font(theme::M),
                         color,
                     );
                     if resp.clicked() {
@@ -585,7 +595,7 @@ impl Media {
                 area.center(),
                 Align2::CENTER_CENTER,
                 text,
-                theme::font(),
+                theme::font(theme::M),
                 theme::DIM,
             );
         };
@@ -650,17 +660,19 @@ fn row(
     pixel::row(ui, |ui| {
         let (rect, _) = ui.allocate_exact_size(vec2(LABEL_WIDTH, pixel::ROW), Sense::hover());
         let rect = rect.round();
-        let y = pixel::text_top(rect);
+        let y = pixel::text_top(rect, theme::M);
         if let Some(icon) = icon {
-            let icon_rect =
-                Rect::from_min_size(pos2(rect.min.x, pixel::icon_top(y)), vec2(8.0, 8.0));
+            let icon_rect = Rect::from_min_size(
+                pos2(rect.min.x, pixel::icon_top(y, theme::M)),
+                vec2(pixel::ICON, pixel::ICON),
+            );
             pixel::icon(ui, icon, icon_rect, theme::DIM);
         }
         ui.painter().text(
             pos2(rect.min.x + 11.0, y),
             Align2::LEFT_TOP,
             label,
-            theme::font(),
+            theme::font(theme::M),
             theme::DIM,
         );
         add(ui);
