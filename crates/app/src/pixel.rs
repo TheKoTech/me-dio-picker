@@ -17,6 +17,12 @@ pub fn folder_icon() -> ImageSource<'static> {
     egui::include_image!("../assets/icons/folder.svg")
 }
 
+/// Where an 8-point icon goes on a text line starting at `y`: Departure Mono draws capitals
+/// from 3 to 11 points below the line top, so the icon fills that band, centred on the text.
+pub fn icon_top(y: f32) -> f32 {
+    y + 3.0
+}
+
 /// Draw an icon (white SVG, see assets/icons) in `color`.
 pub fn icon(ui: &Ui, source: ImageSource<'static>, rect: Rect, color: Color32) {
     egui::Image::new(source).tint(color).paint_at(ui, rect);

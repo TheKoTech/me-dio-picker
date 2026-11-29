@@ -440,7 +440,7 @@ impl Gallery {
         painter.galley(pos2(image.min.x, y), name, theme::ACCENT);
         if !item.tags.is_empty() {
             let y = y + TEXT + 2.0;
-            let icon = Rect::from_min_size(pos2(image.min.x, y + 1.0), vec2(8.0, 8.0));
+            let icon = Rect::from_min_size(pos2(image.min.x, pixel::icon_top(y)), vec2(8.0, 8.0));
             pixel::icon(ui, pixel::tag_icon(), icon, theme::DIM);
             let mut tags = LayoutJob::default();
             append(&mut tags, &item.tags.join(", "), theme::DIM);

@@ -526,7 +526,8 @@ fn row(
         let (rect, _) = ui.allocate_exact_size(vec2(LABEL_WIDTH, pixel::ROW), Sense::hover());
         let at = rect.min.round();
         if let Some(icon) = icon {
-            let icon_rect = Rect::from_min_size(at + vec2(0.0, 5.0), vec2(8.0, 8.0));
+            let icon_rect =
+                Rect::from_min_size(pos2(at.x, pixel::icon_top(at.y + 4.0)), vec2(8.0, 8.0));
             pixel::icon(ui, icon, icon_rect, theme::DIM);
         }
         ui.painter().text(
