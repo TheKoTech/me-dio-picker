@@ -41,6 +41,15 @@ pub fn icon(ui: &Ui, source: ImageSource<'static>, rect: Rect, color: Color32) {
     egui::Image::new(source).tint(color).paint_at(ui, rect);
 }
 
+/// A row of pixel widgets, top-aligned, with no automatic gaps: callers add their own
+/// (`ui.add_space`), so widths computed from `available_width` end exactly at the row's end.
+pub fn row<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> egui::InnerResponse<R> {
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        add(ui)
+    })
+}
+
 /// Single-line text input inside a stepped frame, `width` points wide, at the cursor.
 pub fn input(ui: &mut Ui, edit: TextEdit, width: f32) -> Response {
     let frame = Rect::from_min_size(ui.cursor().min.round(), vec2(width.floor(), ROW));

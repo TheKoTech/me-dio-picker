@@ -313,7 +313,7 @@ impl Editor {
                 .layout_no_wrap(ext.clone(), theme::font(), theme::DIM)
                 .size()
                 .x;
-            let width = ui.available_width() - ext_width.ceil() - 8.0;
+            let width = ui.available_width() - ext_width.ceil() - 4.0;
             // A missing file can't be renamed (spec).
             let resp = ui
                 .add_enabled_ui(!missing, |ui| {
@@ -324,6 +324,7 @@ impl Editor {
             if focus_first && !missing {
                 resp.request_focus();
             }
+            ui.add_space(4.0);
             // Painted, so it lines up with the input's text.
             let (rect, _) =
                 ui.allocate_exact_size(vec2(ext_width.ceil(), pixel::ROW), Sense::hover());
@@ -379,7 +380,7 @@ impl Editor {
 
         ui.add_space(4.0);
         let mut outcome = Outcome::Stay;
-        ui.horizontal_top(|ui| {
+        pixel::row(ui, |ui| {
             let valid = self.edit(items).is_some();
             if pixel::button(ui, "Save", valid).clicked() {
                 outcome = self.save(items, root);
@@ -526,7 +527,7 @@ impl Editor {
             };
             ui.label(text);
             ui.add_space(8.0);
-            ui.horizontal_top(|ui| {
+            pixel::row(ui, |ui| {
                 for &button in buttons {
                     let resp = pixel::button(ui, button, true);
                     // Spec: the safe choice has focus, so a stray Enter changes nothing.
@@ -634,7 +635,7 @@ fn row(
     icon: Option<egui::ImageSource<'static>>,
     add: impl FnOnce(&mut egui::Ui),
 ) {
-    ui.horizontal_top(|ui| {
+    pixel::row(ui, |ui| {
         let (rect, _) = ui.allocate_exact_size(vec2(LABEL_WIDTH, pixel::ROW), Sense::hover());
         let rect = rect.round();
         let y = pixel::text_top(rect);
@@ -657,8 +658,8 @@ fn row(
 
 /// Inline message under an input: validation errors, failures, notes.
 fn message(ui: &mut egui::Ui, text: &str, color: egui::Color32) {
-    ui.horizontal_top(|ui| {
-        ui.add_space(LABEL_WIDTH + ui.spacing().item_spacing.x);
+    pixel::row(ui, |ui| {
+        ui.add_space(LABEL_WIDTH);
         ui.colored_label(color, text);
     });
 }
