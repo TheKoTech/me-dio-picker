@@ -157,7 +157,7 @@
         "feat-005"
       ],
       "status": "done",
-      "evidence": "2026-11-29 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK, 57 tests, 3 runs without a failure (unit: column maths at 286/431/432/1000/100 points; e2e tests/gallery.rs: at 800, 613 and 431 points the cards span the row, at least 140 wide, less than a point per column left over; a resize keeps a focused card scrolled down, then the top card, at the same place; checked to fail with the anchor off). Not yet seen by the user."
+      "evidence": "2026-11-29 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK, 57 tests, 3 runs without a failure (unit: column maths at 286/431/432/1000/100 points; e2e tests/gallery.rs: at 800, 613 and 431 points the cards span the row, at least 140 wide, less than a point per column left over; a resize keeps a focused card scrolled down, then the top card, at the same place; checked to fail with the anchor off). User tried it 2026-11-29 (\"feels good\") and closed it as complete."
     }
   ]
 }
