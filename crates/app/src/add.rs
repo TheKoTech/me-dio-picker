@@ -105,7 +105,7 @@ impl AddDialog {
     ) -> Option<Action> {
         let mut action = None;
         let busy = running.is_some();
-        let modal = egui::Modal::new(id).show(ctx, |ui| {
+        let modal = pixel::modal(ctx, id).show(ctx, |ui| {
             ui.set_width(320.0);
             ui.label("Add media");
             ui.add_space(8.0);

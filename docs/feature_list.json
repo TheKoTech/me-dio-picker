@@ -138,6 +138,16 @@
       ],
       "status": "done",
       "evidence": "2026-11-29 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK (new e2e test in tests/editor.rs: Enter with a clashing name keeps the editor and the typed name, Enter in the URL input saves and returns to the gallery; checked to fail without the change; the tag suggestion test still accepts with Enter). Fix 2026-11-29: user reported that Enter on an invalid input dropped its focus (the blocked save skipped drawing the form for a frame; Ctrl+S had the same bug). The test now presses Enter and Ctrl+S on a clashing name and checks the input keeps its text and focus; checked to fail without the fix. Gate rerun: fmt, clippy, test OK."
+    },
+    {
+      "id": "feat-015",
+      "name": "Dialog flicker fix",
+      "description": "Centred dialogs (Add, editor questions) sit on whole points so they no longer flicker on odd window sizes; docs/DECISIONS.md, 'Dialogs on whole points'",
+      "dependencies": [
+        "feat-010"
+      ],
+      "status": "done",
+      "evidence": "2026-11-29 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK (new e2e tests/dialog.rs: at 801 x 601 pixels the Add dialog stays put over 6 frames on whole points; before the fix it alternated between x 40.5 and 40.0). Not yet seen by the user."
     }
   ]
 }

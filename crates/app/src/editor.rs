@@ -521,7 +521,7 @@ impl Editor {
         };
         let focus = std::mem::take(&mut self.focus_dialog);
         let mut choice = None;
-        let modal = egui::Modal::new(id.with("dialog")).show(ctx, |ui| {
+        let modal = pixel::modal(ctx, id.with("dialog")).show(ctx, |ui| {
             let (text, buttons): (String, &[&str]) = match dialog {
                 Dialog::Leave => (
                     "Save changes before leaving?".into(),

@@ -77,3 +77,9 @@ Agent-made technical and architectural choices; the user may override any of the
 - **Chosen:** `AGENTS.md` + `docs/feature_list.json` + `docs/progress.md`, all committed; work straight on `master`.
 - **Why:** AI-first single-developer repo, no parallel work.
 - **Rejected:** survey-frontend's per-task `task-workflow` folders, uncommitted harness with `backup-harness.py`, PR flow.
+
+## Dialogs on whole points
+
+- **Choice:** every dialog is an `egui::Modal` built by `pixel::modal`, which anchors its left-top corner at a whole-point offset computed from the window size and last frame's dialog size.
+- **Why:** egui's centred anchor puts the corner at half the free space, which on an odd window size (in pixels, at the 2x zoom) is a half point. The whole-point widgets inside then measure a different size, the centre moves, and the dialog flips between two pixels every frame. `tests/dialog.rs` reproduces it (x alternated 40.5 / 40.0) and guards the fix.
+- **Rejected:** a fixed dialog size (the content varies); changing egui's rounding (anchors don't allow it).

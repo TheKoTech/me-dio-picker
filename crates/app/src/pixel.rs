@@ -17,6 +17,20 @@ const LINE: f32 = 14.0;
 const CAP_TOP: f32 = 3.0;
 const CAP_HEIGHT: f32 = 8.0;
 
+/// A modal centred on whole points. egui's centred anchor can land on a half point (on an odd
+/// window size), where the whole-point widgets inside change the measured size, which moves the
+/// centre back: the dialog then flips between two pixels every frame.
+pub fn modal(ctx: &egui::Context, id: egui::Id) -> egui::Modal {
+    // Last frame's size; the first frame is egui's invisible sizing pass.
+    let size = egui::AreaState::load(ctx, id)
+        .and_then(|s| s.size)
+        .unwrap_or_default();
+    let screen = ctx.content_rect();
+    let offset = ((screen.size() - size) / 2.0).floor();
+    let area = egui::Modal::default_area(id).anchor(egui::Align2::LEFT_TOP, offset);
+    egui::Modal::new(id).area(area)
+}
+
 /// Line top for text whose capitals sit in the vertical middle of `rect`.
 pub fn text_top(rect: Rect) -> f32 {
     (rect.min.y + (rect.height() - CAP_HEIGHT) / 2.0 - CAP_TOP).round()

@@ -24,7 +24,4 @@ Decided as "later", not open questions. Move an item into the relevant spec file
 - **Adaptive column width**: cards are a fixed 160 points wide today (see [gallery.md](gallery.md#layout)), so empty space is left on the right. Ideal: like a CSS grid with `repeat(auto-fill, minmax(min, 1fr))`, fit as many columns as the minimum width allows, then widen them to fill the window.
 - **Minimum column width in settings/config**: the minimum used by adaptive columns.
 - **Multiple libraries ("galleries")**, Obsidian vault model: one library open at a time, each fully self-contained, no interoperability between them. Builds on the current single library (see [library.md](library.md#folder)) and on configurable library location. Separate from the **Folders UI**, which manages subfolders inside one library.
-
-## Known UI bugs (to fix later)
-
-- **Centred dialogs flicker on odd window sizes**: when the window's width or height is an odd number of pixels, the Add dialog and the editor's dialogs (`egui::Modal`) flicker along that axis. Likely cause, unverified: centring lands the dialog on a half pixel (half of an odd size, at 2x zoom), and egui's rounding flips between the two neighbouring pixels from frame to frame. Likely fix: place the dialog at a whole-point position computed from the window size, instead of egui's centred anchor.
+- **Vim-like keys** (feature request, grill the user before planning): `h` `j` `k` `l` work alongside the arrow keys. Open: where (grid only? suggestion lists?), and how it fits with `E` and typing into the search box.
