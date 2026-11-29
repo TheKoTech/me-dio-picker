@@ -324,7 +324,12 @@ impl Editor {
             if focus_first && !missing {
                 resp.request_focus();
             }
-            ui.colored_label(theme::DIM, &ext);
+            // Painted, so it lines up with the input's text.
+            let (rect, _) =
+                ui.allocate_exact_size(vec2(ext_width.ceil(), pixel::ROW), Sense::hover());
+            let at = pos2(rect.min.x.round(), pixel::text_top(rect.round()));
+            ui.painter()
+                .text(at, Align2::LEFT_TOP, &ext, theme::font(), theme::DIM);
         });
         if let Some(e) = self.name_error(items) {
             message(ui, e, theme::ERROR);
@@ -374,7 +379,7 @@ impl Editor {
 
         ui.add_space(4.0);
         let mut outcome = Outcome::Stay;
-        ui.horizontal(|ui| {
+        ui.horizontal_top(|ui| {
             let valid = self.edit(items).is_some();
             if pixel::button(ui, "Save", valid).clicked() {
                 outcome = self.save(items, root);
@@ -521,7 +526,7 @@ impl Editor {
             };
             ui.label(text);
             ui.add_space(8.0);
-            ui.horizontal(|ui| {
+            ui.horizontal_top(|ui| {
                 for &button in buttons {
                     let resp = pixel::button(ui, button, true);
                     // Spec: the safe choice has focus, so a stray Enter changes nothing.
@@ -629,16 +634,17 @@ fn row(
     icon: Option<egui::ImageSource<'static>>,
     add: impl FnOnce(&mut egui::Ui),
 ) {
-    ui.horizontal(|ui| {
+    ui.horizontal_top(|ui| {
         let (rect, _) = ui.allocate_exact_size(vec2(LABEL_WIDTH, pixel::ROW), Sense::hover());
-        let at = rect.min.round();
+        let rect = rect.round();
+        let y = pixel::text_top(rect);
         if let Some(icon) = icon {
             let icon_rect =
-                Rect::from_min_size(pos2(at.x, pixel::icon_top(at.y + 4.0)), vec2(8.0, 8.0));
+                Rect::from_min_size(pos2(rect.min.x, pixel::icon_top(y)), vec2(8.0, 8.0));
             pixel::icon(ui, icon, icon_rect, theme::DIM);
         }
         ui.painter().text(
-            at + vec2(11.0, 4.0),
+            pos2(rect.min.x + 11.0, y),
             Align2::LEFT_TOP,
             label,
             theme::font(),
@@ -651,7 +657,7 @@ fn row(
 
 /// Inline message under an input: validation errors, failures, notes.
 fn message(ui: &mut egui::Ui, text: &str, color: egui::Color32) {
-    ui.horizontal(|ui| {
+    ui.horizontal_top(|ui| {
         ui.add_space(LABEL_WIDTH + ui.spacing().item_spacing.x);
         ui.colored_label(color, text);
     });

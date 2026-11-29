@@ -6,8 +6,21 @@ use eframe::egui::{
     self, Color32, ImageSource, Painter, Rect, Response, Sense, TextEdit, Ui, pos2, vec2,
 };
 
-/// Height of inputs and buttons.
-pub const ROW: f32 = 19.0;
+/// Height of inputs and buttons. With [`text_top`], this leaves the same gap above and below
+/// the capitals (20 - 2 border - 8 capitals = 5 + 5).
+pub const ROW: f32 = 20.0;
+/// Height of small labels drawn over media (Edit, "Copied"): 2 + 2 around the capitals.
+pub const SMALL: f32 = 14.0;
+/// Height Departure Mono lays out one line of text with.
+const LINE: f32 = 14.0;
+/// Departure Mono draws capitals from 3 to 11 points below a line's top.
+const CAP_TOP: f32 = 3.0;
+const CAP_HEIGHT: f32 = 8.0;
+
+/// Line top for text whose capitals sit in the vertical middle of `rect`.
+pub fn text_top(rect: Rect) -> f32 {
+    (rect.min.y + (rect.height() - CAP_HEIGHT) / 2.0 - CAP_TOP).round()
+}
 
 pub fn tag_icon() -> ImageSource<'static> {
     egui::include_image!("../assets/icons/tag.svg")
@@ -17,10 +30,10 @@ pub fn folder_icon() -> ImageSource<'static> {
     egui::include_image!("../assets/icons/folder.svg")
 }
 
-/// Where an 8-point icon goes on a text line starting at `y`: Departure Mono draws capitals
-/// from 3 to 11 points below the line top, so the icon fills that band, centred on the text.
+/// Where an 8-point icon goes on a text line starting at `y`: it fills the capitals' band,
+/// centred on the text.
 pub fn icon_top(y: f32) -> f32 {
-    y + 3.0
+    y + CAP_TOP
 }
 
 /// Draw an icon (white SVG, see assets/icons) in `color`.
@@ -37,7 +50,10 @@ pub fn input(ui: &mut Ui, edit: TextEdit, width: f32) -> Response {
         theme::DIM
     };
     stepped_frame(ui.painter(), frame, 3.0, color);
-    let inner = Rect::from_min_size(frame.min + vec2(6.0, 4.0), vec2(frame.width() - 12.0, 11.0));
+    let inner = Rect::from_min_size(
+        pos2(frame.min.x + 6.0, text_top(frame)),
+        vec2(frame.width() - 12.0, LINE),
+    );
     let resp = ui.put(
         inner,
         edit.frame(egui::Frame::NONE).desired_width(inner.width()),
@@ -75,7 +91,7 @@ pub fn button(ui: &mut Ui, text: &str, enabled: bool) -> Response {
     }
     let text_color = if hot { theme::BG } else { color };
     p.text(
-        rect.min + vec2(6.0, 4.0),
+        pos2(rect.min.x + 6.0, text_top(rect)),
         egui::Align2::LEFT_TOP,
         text,
         theme::font(),
@@ -148,4 +164,23 @@ pub fn brackets(p: &Painter, r: Rect, arm: f32, c: Color32) {
     px(p, x0, y1 - arm, 1.0, arm, c);
     px(p, x1 - arm, y1 - 1.0, arm, 1.0, c);
     px(p, x1 - 1.0, y1 - arm, 1.0, arm, c);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn capitals_sit_in_the_middle_of_buttons_and_labels() {
+        for height in [ROW, SMALL] {
+            let rect = Rect::from_min_size(pos2(0.0, 10.0), vec2(40.0, height));
+            let caps_top = text_top(rect) + CAP_TOP;
+            let above = caps_top - rect.min.y;
+            let below = rect.max.y - (caps_top + CAP_HEIGHT);
+            assert_eq!(
+                above, below,
+                "height {height}: {above} above, {below} below"
+            );
+        }
+    }
 }

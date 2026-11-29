@@ -204,7 +204,7 @@ impl App {
 
     /// Search input and the Add button (spec: Tab goes search, Add, grid).
     fn top_bar(&mut self, ui: &mut egui::Ui, search_id: Id) {
-        ui.horizontal(|ui| {
+        ui.horizontal_top(|ui| {
             let width = ui.available_width() - pixel::button_width(ui, "Add") - 4.0;
             let edit = egui::TextEdit::singleline(&mut self.query)
                 .id(search_id)

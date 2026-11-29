@@ -579,7 +579,7 @@ fn edit_button(ui: &mut egui::Ui, i: usize, image: Rect) -> bool {
         + 8.0;
     let rect = Rect::from_min_size(
         pos2(image.max.x - width - 2.0, image.min.y + 2.0),
-        vec2(width, 13.0),
+        vec2(width, pixel::SMALL),
     );
     let resp = ui.interact(rect, ui.scope_id().with(("edit", i)), Sense::CLICK);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text));
@@ -596,7 +596,7 @@ fn edit_button(ui: &mut egui::Ui, i: usize, image: Rect) -> bool {
         theme::ACCENT
     };
     p.text(
-        rect.min + vec2(4.0, 1.0),
+        pos2(rect.min.x + 4.0, pixel::text_top(rect)),
         Align2::LEFT_TOP,
         text,
         theme::font(),
@@ -616,14 +616,18 @@ fn flash_label(ui: &mut egui::Ui, r: Rect, text: &str) {
         + 8.0;
     let pos = pos2(
         (r.center().x - width / 2.0).round(),
-        (r.center().y - 7.0).round(),
+        (r.center().y - pixel::SMALL / 2.0).round(),
     );
-    let rect = Rect::from_min_size(pos, vec2(width, 13.0));
+    let rect = Rect::from_min_size(pos, vec2(width, pixel::SMALL));
     pixel::stepped_fill(ui.painter(), rect, 2.0, theme::ACCENT);
     let label = egui::Label::new(egui::RichText::new(text).color(theme::BG))
         .selectable(false)
         .sense(Sense::empty());
-    ui.put(rect.shrink2(vec2(4.0, 1.0)), label);
+    let text_rect = Rect::from_min_size(
+        pos2(rect.min.x + 4.0, pixel::text_top(rect)),
+        vec2(width - 8.0, pixel::SMALL),
+    );
+    ui.put(text_rect, label);
 }
 
 /// Masonry: each card goes into the currently shortest column (the leftmost on a tie).

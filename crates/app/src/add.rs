@@ -109,7 +109,7 @@ impl AddDialog {
             ui.set_width(320.0);
             ui.label("Add media");
             ui.add_space(8.0);
-            ui.horizontal(|ui| {
+            ui.horizontal_top(|ui| {
                 let pick = pixel::button(ui, "Choose file…", !busy);
                 if std::mem::take(&mut self.focus_first) {
                     pick.request_focus();
@@ -123,7 +123,7 @@ impl AddDialog {
                 }
             });
             ui.add_space(4.0);
-            ui.horizontal(|ui| {
+            ui.horizontal_top(|ui| {
                 let download_width = pixel::button_width(ui, "Download");
                 let width = ui.available_width() - download_width - 4.0;
                 let edit = egui::TextEdit::singleline(&mut self.url)
@@ -142,7 +142,7 @@ impl AddDialog {
             });
             if let Some(running) = running {
                 ui.add_space(4.0);
-                ui.horizontal(|ui| {
+                ui.horizontal_top(|ui| {
                     let text = if running.downloading {
                         "Downloading…"
                     } else {
