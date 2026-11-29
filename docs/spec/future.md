@@ -28,5 +28,4 @@ Decided as "later", not open questions. Move an item into the relevant spec file
 ## Known UI bugs (to fix later)
 
 - **Enter should submit forms, like a web `<form>`**: Enter in an editor input saves, as Save would (blocked while an input is invalid); in the Add dialog's URL input it already starts the download.
-- **Form messages sit closer to the next input than to their own**: validation errors and notes under an editor input break the spacing rule in [README.md](README.md#general-ui-rules). The gap between an input and its message must be no larger than the gap between the message and the next row.
 - **Centred dialogs flicker on odd window sizes**: when the window's width or height is an odd number of pixels, the Add dialog and the editor's dialogs (`egui::Modal`) flicker along that axis. Likely cause, unverified: centring lands the dialog on a half pixel (half of an odd size, at 2x zoom), and egui's rounding flips between the two neighbouring pixels from frame to frame. Likely fix: place the dialog at a whole-point position computed from the window size, instead of egui's centred anchor.

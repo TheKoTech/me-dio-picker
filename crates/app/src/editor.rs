@@ -17,6 +17,8 @@ use std::time::{Instant, SystemTime};
 const FORM_HEIGHT: f32 = 170.0;
 /// Width of the label column in front of the inputs.
 const LABEL_WIDTH: f32 = 60.0;
+/// Extra space below each form row, on top of egui's item spacing.
+const ROW_GAP: f32 = 4.0;
 const MAX_SUGGESTIONS: usize = 8;
 
 /// What the app does after a frame of the editor.
@@ -653,15 +655,19 @@ fn row(
         );
         add(ui);
     });
-    ui.add_space(4.0);
+    ui.add_space(ROW_GAP);
 }
 
 /// Inline message under an input: validation errors, failures, notes.
+/// Moves into the gap `row` leaves below its input, so the message sits closer to its own input
+/// than to the next row (spacing rule, docs/spec/README.md#general-ui-rules).
 fn message(ui: &mut egui::Ui, text: &str, color: egui::Color32) {
+    ui.add_space(-ROW_GAP);
     pixel::row(ui, |ui| {
         ui.add_space(LABEL_WIDTH);
         ui.colored_label(color, text);
     });
+    ui.add_space(ROW_GAP);
 }
 
 fn single(text: &mut String) -> TextEdit<'_> {

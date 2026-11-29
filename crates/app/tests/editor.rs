@@ -307,3 +307,25 @@ fn a_card_returned_to_by_mouse_does_not_look_hovered() {
     settle(&mut harness);
     assert!(edit_shown(&harness), "keyboard focus not shown");
 }
+
+#[test]
+fn input_messages_sit_closer_to_their_own_input_than_to_the_next() {
+    let tmp = tempfile::tempdir().unwrap();
+    let library = tmp.path().join("library");
+    place("wide.png", &library.join("wide.png"));
+    let mut harness = start(library, FakeClipboard::default());
+    wait_for(&mut harness, "wide");
+    open_with_right_click(&mut harness, "wide");
+
+    // Section: an invalid name shows its error between the Name and Folder inputs
+    retype(&mut harness, "Name", ".wide");
+    let name = harness.get_by_label("Name").rect();
+    let message = harness.get_by_label("Name can't start with a dot").rect();
+    let folder = harness.get_by_label("Folder").rect();
+    let above = message.min.y - name.max.y;
+    let below = folder.min.y - message.max.y;
+    assert!(
+        above < below,
+        "message is {above} below its input but {below} above the next one"
+    );
+}
