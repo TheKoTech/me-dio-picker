@@ -11,6 +11,7 @@ The default view, shown when the app opens.
 - Order: newest first (by date added; until import exists, the file's modification time).
 - When names repeat (ignoring case), the card shows the folder in dim text in front of the name (`memes/ cat`).
 - A tooltip with the full name, folder and tags appears on hover or focus only when the card cuts something off.
+- Every visible item animates while the window has focus. When it loses focus (even if still visible), all media in the grid and the editor stops on its current frame, with no badge; on focus it continues from that frame. Preview decoding goes on meanwhile; short feedback such as "Copied" still fades.
 - Every visible item animates. Videos play muted on a loop; the grid loops at most their first 10 seconds, at up to 30 fps (copying always copies the whole file).
 - Video tiles look like image tiles (no badge). Unplayable videos show the "?" placeholder; when the library has videos and ffmpeg is not installed, a line under the search box says "Install ffmpeg to play videos". The user will provide a video icon for the placeholder later.
 - Virtualized scrolling is mandatory (frame drops with ~200 rendered GIFs are real, especially on mobile).
@@ -51,5 +52,7 @@ Tab moves between the search box, the Add button and the grid. Arrows move betwe
 - Up/down: the next tile in the same column.
 - Left/right follow a remembered horizontal line: the vertical centre of the tile where the last up/down move, click or Tab landed. They go to the tile in the next column that crosses the line, else the nearest one. Sideways moves keep the line, so going back and forth stays in place (like an editor remembering the column when moving through short lines).
 - Examples: in rows `1 2 3 / 4 2 5 / 6 2 7` (2 is tall), left of 2 is 4 and right of 2 is 5. A tall tile 1 beside short tiles 2-6: right from 1 goes to 4, left from any of 2-6 goes to 1, and 5 → left → right returns to 5.
+
+`h` `j` `k` `l` work exactly like ← ↓ ↑ → in the grid (with or without modifiers, as the arrows do); in text inputs and dialogs they are plain letters.
 
 Enter / Shift+Enter / `E` act on the focused tile. Esc closes the topmost dialog. Returning from the editor keeps the search text and the grid position.

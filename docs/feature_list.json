@@ -158,6 +158,16 @@
       ],
       "status": "done",
       "evidence": "2026-11-29 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK, 57 tests, 3 runs without a failure (unit: column maths at 286/431/432/1000/100 points; e2e tests/gallery.rs: at 800, 613 and 431 points the cards span the row, at least 140 wide, less than a point per column left over; a resize keeps a focused card scrolled down, then the top card, at the same place; checked to fail with the anchor off). User tried it 2026-11-29 (\"feels good\") and closed it as complete."
+    },
+    {
+      "id": "feat-017",
+      "name": "hjkl grid keys",
+      "description": "h j k l move in the grid exactly like the arrows, with or without modifiers; plain letters elsewhere (docs/spec/gallery.md#keyboard)",
+      "dependencies": [
+        "feat-008"
+      ],
+      "status": "done",
+      "evidence": "2026-11-29 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK (e2e tests/copy.rs: l and Shift+j land where Right and Down do, h and Shift+k come back; j in the search box types and keeps focus; checked to fail without the change). Not yet seen by the user."
     }
   ]
 }

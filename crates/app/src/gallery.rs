@@ -353,13 +353,22 @@ impl Gallery {
                 ..Default::default()
             };
             ui.memory_mut(|m| m.set_focus_lock_filter(resp.id, filter));
-            let arrows = [
-                Key::ArrowUp,
-                Key::ArrowDown,
-                Key::ArrowLeft,
-                Key::ArrowRight,
+            // Spec: h j k l work exactly like the arrows.
+            let keys = [
+                (Key::ArrowUp, Key::ArrowUp),
+                (Key::ArrowDown, Key::ArrowDown),
+                (Key::ArrowLeft, Key::ArrowLeft),
+                (Key::ArrowRight, Key::ArrowRight),
+                (Key::K, Key::ArrowUp),
+                (Key::J, Key::ArrowDown),
+                (Key::H, Key::ArrowLeft),
+                (Key::L, Key::ArrowRight),
             ];
-            let pressed = ui.input(|inp| arrows.into_iter().find(|k| inp.key_pressed(*k)));
+            let pressed = ui.input(|inp| {
+                keys.into_iter()
+                    .find(|(k, _)| inp.key_pressed(*k))
+                    .map(|(_, arrow)| arrow)
+            });
             if let Some((next, line)) =
                 pressed.and_then(|key| step(&self.layout, p, key, self.line))
             {

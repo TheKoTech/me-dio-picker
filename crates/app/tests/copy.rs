@@ -103,10 +103,46 @@ fn the_grid_is_reachable_and_usable_from_the_keyboard() {
         );
     }
 
+    // Section: h j k l move exactly like the arrows, with or without modifiers
+    for (letter, arrow, back, modifiers) in [
+        (Key::L, Key::ArrowRight, Key::H, Modifiers::NONE),
+        (Key::J, Key::ArrowDown, Key::K, Modifiers::SHIFT),
+    ] {
+        harness.key_press(arrow);
+        settle(&mut harness);
+        let by_arrow = focused(&harness);
+        harness.key_press_modifiers(modifiers, back);
+        settle(&mut harness);
+        assert_eq!(
+            focused(&harness).as_ref(),
+            Some(&first),
+            "{back:?} did not come back"
+        );
+        harness.key_press_modifiers(modifiers, letter);
+        settle(&mut harness);
+        assert_eq!(
+            focused(&harness),
+            by_arrow,
+            "{letter:?} did not move like {arrow:?}"
+        );
+        harness.key_press_modifiers(modifiers, back);
+        settle(&mut harness);
+    }
+
     // Section: Shift+Tab goes back to the search box
     tab_back_to_search(&mut harness);
     assert!(
         harness.get_by_label("Search").is_focused(),
         "Shift+Tab did not return to search"
     );
+
+    // Section: in the search box the letters stay letters and move nothing
+    harness.key_press(Key::J);
+    harness.get_by_label("Search").type_text("j");
+    settle(&mut harness);
+    assert!(
+        harness.get_by_label("Search").is_focused(),
+        "j moved the focus"
+    );
+    assert_eq!(harness.get_by_label("Search").value().as_deref(), Some("j"));
 }
