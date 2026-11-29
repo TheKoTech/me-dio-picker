@@ -20,6 +20,8 @@ Decided as "later", not open questions. Move an item into the relevant spec file
 - **Save by a searched link:** searching a link that no item has yet offers to add the media from it, instead of "No matches".
 - **Smarter text paste in forms:** pasted text with no input focused goes to the URL input when it is a link, else to the name.
 - **Allow `http://` downloads** through the config file.
+- **Hidden / NSFW items** (vague idea; grill the user rigorously before planning): a way to leave groups of items out of the default gallery and search results unless the user asks for them. Reveals always reset on start. User's examples: with search syntax, `+nsfw` adds the NSFW items hidden by default; a whole folder or library can be marked NSFW, with `-nsfw` hiding them again. Likely tied to **Advanced search** and the **Folders UI**.
+- **Multiple libraries ("galleries")**, Obsidian vault model: one library open at a time, each fully self-contained, no interoperability between them. Builds on the current single library (see [library.md](library.md#folder)) and on configurable library location. Separate from the **Folders UI**, which manages subfolders inside one library.
 
 ## Known UI bugs (to fix later)
 
