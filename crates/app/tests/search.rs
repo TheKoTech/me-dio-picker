@@ -3,8 +3,8 @@
 
 mod common;
 
-use common::{FakeClipboard, place, settle, start, wait_for};
-use eframe::egui::{Key, Modifiers, Role};
+use common::{FakeClipboard, place, settle, start, tab_back_to_search, tab_into_grid, wait_for};
+use eframe::egui::{Key, Role};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
@@ -49,8 +49,7 @@ fn typing_filters_the_grid_and_puts_the_best_match_first() {
     );
 
     // Section: Tab lands on the best match (exact word beats prefix, whatever the date)
-    harness.key_press(Key::Tab);
-    settle(&mut harness);
+    tab_into_grid(&mut harness);
     assert!(
         harness
             .get_by_role_and_label(Role::Button, "cat dance")
@@ -59,7 +58,7 @@ fn typing_filters_the_grid_and_puts_the_best_match_first() {
     );
 
     // Section: a query without matches says so
-    harness.key_press_modifiers(Modifiers::SHIFT, Key::Tab);
+    tab_back_to_search(&mut harness);
     harness.get_by_label("Search").type_text("zzz");
     settle(&mut harness);
     assert!(

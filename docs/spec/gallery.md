@@ -27,7 +27,8 @@ The default view, shown when the app opens.
 - The grid updates as you type. A new query scrolls the grid to the top and makes the best match the grid's Tab stop. No results shows "No matches".
 - Enter in the search box does nothing.
 - An empty search shows every item.
-- Ctrl+V in the search box pastes text only; it never imports.
+- Ctrl+V anywhere in the gallery: text goes into the search box, a file or image is imported ([editor.md](editor.md#pasting-ctrlv)).
+- A search word starting with `http://` or `https://` filters by hosting URL: it matches items whose URL starts with it, ignoring case. `https://tenor.com` shows Tenor items; `https://` shows every item with a link.
 
 ## Actions
 

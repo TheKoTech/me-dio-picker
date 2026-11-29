@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{FakeClipboard, place, settle, start, wait_for};
+use common::{FakeClipboard, place, settle, start, tab_back_to_search, tab_into_grid, wait_for};
 use eframe::egui::{Key, Modifiers, Role};
 use egui_kittest::kittest::Queryable;
 
@@ -71,9 +71,8 @@ fn the_grid_is_reachable_and_usable_from_the_keyboard() {
     };
     assert_eq!(focused(&harness), None, "a tile has focus before Tab");
 
-    // Section: Tab moves from the search box into the grid
-    harness.key_press(Key::Tab);
-    settle(&mut harness);
+    // Section: Tab moves from the search box, past Add, into the grid
+    tab_into_grid(&mut harness);
     let first = focused(&harness).expect("Tab did not focus a tile");
 
     // Section: Enter copies the focused tile's file
@@ -105,8 +104,7 @@ fn the_grid_is_reachable_and_usable_from_the_keyboard() {
     }
 
     // Section: Shift+Tab goes back to the search box
-    harness.key_press_modifiers(Modifiers::SHIFT, Key::Tab);
-    settle(&mut harness);
+    tab_back_to_search(&mut harness);
     assert!(
         harness.get_by_label("Search").is_focused(),
         "Shift+Tab did not return to search"

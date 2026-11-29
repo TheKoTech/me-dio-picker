@@ -2,13 +2,31 @@
 
 ## Add dialog
 
-The gallery has an **Add** button. Its dialog offers every import method (accessibility: no method is hidden):
+The gallery has an **Add** text button right of the search box (Tab: search, Add, grid). Its dialog offers every import method (accessibility: no method is hidden); Esc closes it:
 
-- **File picker**
-- **From clipboard**: a file is imported; image data (e.g. copied from a browser) is imported; a URL is downloaded (below); anything else shows an error.
-- **URL text input**: the media is downloaded and the URL is kept as the item's hosting URL. MVP hosts: direct media links (`.gif`, `.mp4`, …), Tenor, Discord CDN.
+- **Choose file…**: the system file picker, one file, filtered to supported formats with an "All files" choice. An unsupported file shows "Unsupported format".
+- **From clipboard**: a file is imported; image data (e.g. copied from a browser) is imported; a link is downloaded (below); anything else shows an error.
+- **URL input + Download**: the media is downloaded and the URL is kept as the item's hosting URL. MVP hosts: direct media links (`.gif`, `.mp4`, …), Tenor pages (their GIF, not the MP4, since GIFs play inline when pasted into chats), Discord CDN links (stored as given although they expire; the file is downloaded, so nothing is lost).
+  - Only `https://` links are downloaded ("Only https:// links can be downloaded"); a config override comes with the config file.
+  - While downloading, the dialog shows "Downloading…" with Cancel. Failures show inline and keep the typed URL. Files over 100 MB are refused.
+
+Importing **copies** the file; the original stays. Nothing is written to the library until Save in the editor.
+
+**Prefilled name:** the file name; a Tenor page's title (`Cat Dance GIF - …` gives `Cat Dance`); the link's last path segment. Tenor's tags are not copied.
+
+**Clipboard image data:** when the copy came with the image's link (browsers' "Copy image"), the original is downloaded from it like a URL, which keeps GIFs animated. Otherwise the pixels are saved as PNG, named after the link when there is one, else `clip-2026-11-28-1530`.
+
+**Already in the library** (same content): the import is skipped and that item's editor opens with the note "Already in the library".
 
 After choosing media, the editor opens for the new item.
+
+## Pasting (Ctrl+V)
+
+| Where | File or image data | Text |
+|---|---|---|
+| Gallery (search box focused or not) | Import it, as From clipboard | Into the search box (it takes focus if needed; the text is added at the end) |
+| Add dialog | Same as From clipboard | Into the focused input only |
+| Editor | Nothing (it could replace what is being edited) | Into the focused input only |
 
 ## Editor
 
@@ -36,7 +54,8 @@ Validation is shown inline and keeps what the user typed:
 
 ## Saving and leaving
 
-- Saving happens only through Save or Ctrl+S. After saving, the gallery returns with the edited card focused.
+- Saving happens only through Save or Ctrl+S. After saving, the gallery returns with the edited card focused. A new item appears at the top of the grid (newest first) and is focused if the search shows it; the search text is kept.
+- A new item's editor has no Delete button. Leaving it (Esc, Back) always asks "Discard this new item?" with Discard and Keep editing (focused), even without changes.
 - Leaving with unsaved changes (Esc, Back) asks "Save changes before leaving?" with Save, Discard and Keep editing (focused). Esc on the question means Keep editing.
 - The gallery search text and grid position are kept.
 

@@ -16,3 +16,7 @@ Decided as "later", not open questions. Move an item into the relevant spec file
 - Wider format support.
 - Backup, export and sync (out of scope for now; copying the library folder works).
 - Library location configurable in settings or on first start.
+- **Faster URL import:** the Add dialog waits only for the media's metadata (name, link), then opens the editor at once with "Downloading…" in the media area while the file arrives; the name fills in only if the input is still empty.
+- **Save by a searched link:** searching a link that no item has yet offers to add the media from it, instead of "No matches".
+- **Smarter text paste in forms:** pasted text with no input focused goes to the URL input when it is a link, else to the name.
+- **Allow `http://` downloads** through the config file.

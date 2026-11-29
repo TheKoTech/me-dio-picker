@@ -88,6 +88,16 @@
       ],
       "status": "done",
       "evidence": "2026-11-29 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK, 35 tests, 6 runs without a failure (core: index save/rename-outside-app/missing/delete, name/tag/URL rules, strict tag search and suggestions; e2e tests/editor.rs: save renames and keeps the search text, URL copy, underscore tag search, unsaved-changes question, delete with Cancel focused, suggestions with a typo, missing file card). Cancel-focus and focus-after-save tests checked to fail without their code. Not yet seen by the user."
+    },
+    {
+      "id": "feat-010",
+      "name": "Adding media",
+      "description": "Add button and dialog (file picker, clipboard, URL download with Tenor and Discord CDN), Ctrl+V routing per view, new-item editor with folder input, duplicate detection, mdp --add [FILE] and --import-from-clipboard, link-prefix search (docs/spec/editor.md#add-dialog, cli.md, gallery.md#search)",
+      "dependencies": [
+        "feat-009"
+      ],
+      "status": "done",
+      "evidence": "2026-11-29 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK, 50 tests, 6 runs without a failure (core: Tenor og:image/title parsing, names from links, https-only rule, copied-HTML image link, folder rules, link-prefix search; e2e tests/add.rs: --add copies into a new folder and focuses the card, unsupported --add file shows an error, Ctrl+V file opens the new-item editor and Discard writes nothing, duplicate opens the existing item, image data saved as PNG, text paste into search focused and unfocused, media paste ignored in the editor, Add dialog refuses http and keeps the link, Esc closes it). Duplicate test checked to fail without detection. Not covered by tests (need the network or a desktop): real downloads, the system file picker, the real clipboard. Not yet seen by the user."
     }
   ]
 }

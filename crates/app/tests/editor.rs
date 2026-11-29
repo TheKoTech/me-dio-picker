@@ -169,8 +169,7 @@ fn deleting_asks_first_with_cancel_focused() {
     wait_for(&mut harness, "wide");
 
     // Section: E on the focused tile opens the editor
-    harness.key_press(Key::Tab);
-    settle(&mut harness);
+    common::tab_into_grid(&mut harness);
     harness.key_press(Key::E);
     settle(&mut harness);
     assert!(

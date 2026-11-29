@@ -1,9 +1,11 @@
-//! Editing items: input rules (name, tags, URL), saving and deleting. Spec: docs/spec/editor.md,
-//! docs/spec/library.md#items; name rules: docs/DECISIONS.md, "index".
+//! Editing items: input rules (name, folder, tags, URL), saving new and existing items, and
+//! deleting. Spec: docs/spec/editor.md, docs/spec/library.md#items; name rules:
+//! docs/DECISIONS.md, "index".
 
+use crate::import::Staged;
 use crate::index::{self, Entry};
 use crate::library::Item;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 /// Characters Windows rejects in file names; banned everywhere so the library stays portable.
@@ -23,11 +25,49 @@ pub struct Edit {
     pub url: Option<String>,
 }
 
-/// Why `name` can't be the name of `items[i]`, if it can't.
-pub fn name_error(name: &str, items: &[Item], i: usize) -> Option<&'static str> {
+/// Why `name` can't be the name of an item in `folder`, if it can't. `except` is the item
+/// being renamed, which may keep its own name.
+pub fn name_error(
+    name: &str,
+    folder: &Path,
+    items: &[Item],
+    except: Option<usize>,
+) -> Option<&'static str> {
     if name.is_empty() {
         return Some("Name can't be empty");
     }
+    if let Some(e) = segment_error(name) {
+        return Some(e);
+    }
+    let lower = name.to_lowercase();
+    let clash = items.iter().enumerate().any(|(j, other)| {
+        Some(j) != except && other.folder == folder && other.name.to_lowercase() == lower
+    });
+    clash.then_some("Another item in this folder has this name")
+}
+
+/// Why `folder` (a subpath typed by the user) can't hold a new item, if it can't. Empty is the root.
+pub fn folder_error(folder: &str) -> Option<String> {
+    let folder = folder.trim_end_matches('/');
+    if folder.is_empty() {
+        return None;
+    }
+    folder.split('/').find_map(|segment| {
+        if segment.is_empty() || segment == "." || segment == ".." {
+            return Some("Folder must stay inside the library".into());
+        }
+        // "Name can't …" becomes "Folder name can't …".
+        segment_error(segment).map(|e| format!("Folder {}", e.replacen("Name", "name", 1)))
+    })
+}
+
+/// `folder` as typed, as a library subpath.
+pub fn folder_path(folder: &str) -> PathBuf {
+    PathBuf::from(folder.trim_end_matches('/'))
+}
+
+/// Rules shared by names and folder segments: portable on every major OS.
+fn segment_error(name: &str) -> Option<&'static str> {
     if name
         .chars()
         .any(|c| c.is_control() || FORBIDDEN.contains(&c))
@@ -47,11 +87,7 @@ pub fn name_error(name: &str, items: &[Item], i: usize) -> Option<&'static str> 
     if name.len() > MAX_NAME_BYTES {
         return Some("Name is too long");
     }
-    let lower = name.to_lowercase();
-    let clash = items.iter().enumerate().any(|(j, other)| {
-        j != i && other.folder == items[i].folder && other.name.to_lowercase() == lower
-    });
-    clash.then_some("Another item in this folder has this name")
+    None
 }
 
 /// Comma-separated tags, trimmed, lowercase, spaces inside a tag turned into `_`, empty and
@@ -95,7 +131,7 @@ pub fn save(root: &Path, items: &[Item], i: usize, edit: &Edit) -> Result<Item, 
     let item = &items[i];
     let mut saved = item.clone();
     if edit.name != item.name {
-        if let Some(e) = name_error(&edit.name, items, i) {
+        if let Some(e) = name_error(&edit.name, &item.folder, items, Some(i)) {
             return Err(e.into());
         }
         if item.missing {
@@ -118,7 +154,7 @@ pub fn save(root: &Path, items: &[Item], i: usize, edit: &Edit) -> Result<Item, 
     }
     saved.tags = edit.tags.clone();
     saved.url = edit.url.clone();
-    let stored = store(root, item, &saved);
+    let stored = store(root, Some(item), &saved);
     if let Err(e) = stored {
         if saved.path != item.path {
             let _ = std::fs::rename(&saved.path, &item.path); // keep file and index in step
@@ -128,12 +164,55 @@ pub fn save(root: &Path, items: &[Item], i: usize, edit: &Edit) -> Result<Item, 
     Ok(saved)
 }
 
+/// Copy `staged` into `folder` (created when missing) as a new item named by `edit`.
+pub fn add(
+    root: &Path,
+    items: &[Item],
+    staged: &Staged,
+    folder: &str,
+    edit: &Edit,
+) -> Result<Item, String> {
+    if let Some(e) = folder_error(folder) {
+        return Err(e);
+    }
+    let folder = folder_path(folder);
+    if let Some(e) = name_error(&edit.name, &folder, items, None) {
+        return Err(e.into());
+    }
+    let dir = root.join(&folder);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Can't create the folder: {e}"))?;
+    let path = dir.join(format!("{}.{}", edit.name, staged.ext));
+    if path.exists() {
+        return Err("A file with this name already exists".into());
+    }
+    std::fs::copy(&staged.path, &path).map_err(|e| format!("Can't copy the file: {e}"))?;
+    let item = Item {
+        name: edit.name.clone(),
+        folder,
+        modified: std::fs::metadata(&path)
+            .and_then(|m| m.modified())
+            .unwrap_or_else(|_| SystemTime::now()),
+        size: staged.size.or_else(|| crate::media::dimensions(&path)),
+        tags: edit.tags.clone(),
+        url: edit.url.clone(),
+        missing: false,
+        path,
+    };
+    if let Err(e) = store(root, None, &item) {
+        let _ = std::fs::remove_file(&item.path); // keep file and index in step
+        return Err(format!("Can't save the index: {e}"));
+    }
+    Ok(item)
+}
+
 /// Replace `old`'s index entry with one for `new` (none when it has neither tags nor URL).
-fn store(root: &Path, old: &Item, new: &Item) -> std::io::Result<()> {
+fn store(root: &Path, old: Option<&Item>, new: &Item) -> std::io::Result<()> {
     let mut index = index::load(root)?;
-    let old_path = index::relative(root, &old.path);
-    let previous = index.entries.iter().position(|e| e.path == old_path);
-    let previous = previous.map(|p| index.entries.remove(p));
+    let previous = old.and_then(|old| {
+        let old_path = index::relative(root, &old.path);
+        let p = index.entries.iter().position(|e| e.path == old_path)?;
+        Some(index.entries.remove(p))
+    });
     if !new.tags.is_empty() || new.url.is_some() {
         // A missing file can't be hashed again; its entry keeps the old identity.
         let mut entry = match previous {
@@ -216,20 +295,31 @@ mod tests {
     }
 
     #[test]
+    fn folders_must_stay_inside_the_library() {
+        for ok in ["", "memes", "memes/cats/", "Reaction GIFs"] {
+            assert_eq!(folder_error(ok), None, "{ok:?} rejected");
+        }
+        for bad in ["/abs", "a/../b", "..", "a//b", ".hidden", "a/con", "a:b"] {
+            assert!(folder_error(bad).is_some(), "{bad:?} accepted");
+        }
+    }
+
+    #[test]
     fn names_must_be_portable_and_unique_in_their_folder() {
         let items = [item("", "cat"), item("", "dog"), item("memes", "Dog")];
-        assert_eq!(name_error("kitty", &items, 0), None);
-        assert_eq!(name_error("Cat", &items, 0), None, "own name in other case");
-        assert_eq!(name_error("Dog", &items, 2), None, "own name");
-        assert_eq!(
-            name_error("dog", &items, 2),
-            None,
-            "same name in another folder"
+        let error = |name, i: usize| name_error(name, &items[i].folder, &items, Some(i));
+        assert_eq!(error("kitty", 0), None);
+        assert_eq!(error("Cat", 0), None, "own name in other case");
+        assert_eq!(error("Dog", 2), None, "own name");
+        assert_eq!(error("dog", 2), None, "same name in another folder");
+        assert!(
+            name_error("cat", Path::new(""), &items, None).is_some(),
+            "new item clash"
         );
         for bad in [
             "DOG", "", "a/b", "a:b", "what?", ".hidden", "end.", "end ", "con", "Nul.x",
         ] {
-            assert!(name_error(bad, &items, 0).is_some(), "{bad:?} accepted");
+            assert!(error(bad, 0).is_some(), "{bad:?} accepted");
         }
     }
 }

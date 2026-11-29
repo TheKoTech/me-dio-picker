@@ -132,7 +132,19 @@ impl Gallery {
     /// Drop item `i` after a delete, keeping the query and scroll position.
     pub fn remove(&mut self, i: usize) {
         self.items.remove(i);
-        // Item indices shifted: start previews afresh so no result lands on the wrong card.
+        self.items_shifted();
+    }
+
+    /// Add a new item at the top (newest first), keeping the query and scroll position.
+    /// Returns its index.
+    pub fn insert(&mut self, item: Item) -> usize {
+        self.items.insert(0, item);
+        self.items_shifted();
+        0
+    }
+
+    /// Item indices changed: start previews afresh so no result lands on the wrong card.
+    fn items_shifted(&mut self) {
         self.slots.clear();
         self.previews = previews(&self.ctx, self.cache_dir.clone());
         self.flash = None;
@@ -251,7 +263,11 @@ impl Gallery {
             .file_names
             .iter()
             .zip(&self.items)
-            .map(|(name, item)| (name.as_str(), &item.tags[..]));
+            .map(|(name, item)| search::Target {
+                name,
+                tags: &item.tags,
+                url: item.url.as_deref(),
+            });
         self.shown = search::rank(&self.query, items);
         self.layout_width = None;
         self.current = None;

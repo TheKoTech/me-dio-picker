@@ -8,17 +8,24 @@
 //!   with typos (see [`allowed_typos`]);
 //! - or by tag: the term equals one of the item's tags, ignoring case.
 //!
-//! Any name match outranks a tag match.
+//! A term starting with `http://` or `https://` instead matches items whose hosting URL starts
+//! with it, ignoring case: `https://tenor.com` keeps Tenor items, `https://` every linked one.
+//! Any name match outranks a tag or URL match.
 
-/// Score of a term that matches a tag only; name word scores are doubled to stay above it.
+/// Score of a term that matches a tag or URL; name word scores are doubled to stay above it.
 const TAG_SCORE: u32 = 1;
 
-/// Indices of `items` (file name with extension, tags) that match `query`, best match first;
-/// ties keep their input order. An empty query matches everything.
-pub fn rank<'a>(
-    query: &str,
-    items: impl IntoIterator<Item = (&'a str, &'a [String])>,
-) -> Vec<usize> {
+/// What the search looks at in one item.
+pub struct Target<'a> {
+    /// File name with extension.
+    pub name: &'a str,
+    pub tags: &'a [String],
+    pub url: Option<&'a str>,
+}
+
+/// Indices of `items` that match `query`, best match first; ties keep their input order.
+/// An empty query matches everything.
+pub fn rank<'a>(query: &str, items: impl IntoIterator<Item = Target<'a>>) -> Vec<usize> {
     let terms: Vec<(String, Vec<String>)> = query
         .split_whitespace()
         .map(|t| (t.to_lowercase(), words(t)))
@@ -26,7 +33,7 @@ pub fn rank<'a>(
     let mut hits: Vec<(usize, u32)> = items
         .into_iter()
         .enumerate()
-        .filter_map(|(i, (name, tags))| score(&terms, &words(name), tags).map(|s| (i, s)))
+        .filter_map(|(i, item)| score(&terms, &item).map(|s| (i, s)))
         .collect();
     hits.sort_by_key(|&(_, s)| std::cmp::Reverse(s)); // stable: ties stay in input order
     hits.into_iter().map(|(i, _)| i).collect()
@@ -50,17 +57,23 @@ pub fn suggest(query: &str, tags: &[(String, usize)], skip: &[String], max: usiz
         .collect()
 }
 
-/// Total score of an item, or `None` when a term matches neither its name nor a tag.
-fn score(terms: &[(String, Vec<String>)], name: &[String], tags: &[String]) -> Option<u32> {
+/// Total score of an item, or `None` when a term matches none of name, tags and URL.
+fn score(terms: &[(String, Vec<String>)], item: &Target) -> Option<u32> {
+    let name = words(item.name);
+    let url = item.url.map(str::to_lowercase);
     terms
         .iter()
         .map(|(term, term_words)| {
+            if term.starts_with("https://") || term.starts_with("http://") {
+                let linked = url.as_ref().is_some_and(|u| u.starts_with(term.as_str()));
+                return linked.then_some(TAG_SCORE);
+            }
             let by_name = if term_words.is_empty() {
-                Some(0) // punctuation only: matches everything, as before tags
+                Some(0) // punctuation only: matches everything
             } else {
-                name_score(term_words, name).map(|s| 2 * s)
+                name_score(term_words, &name).map(|s| 2 * s)
             };
-            let by_tag = tags.iter().any(|t| t == term).then_some(TAG_SCORE);
+            let by_tag = item.tags.iter().any(|t| t == term).then_some(TAG_SCORE);
             by_name.max(by_tag)
         })
         .sum()
@@ -124,14 +137,44 @@ mod tests {
     use super::*;
 
     fn find<'a>(query: &str, names: &[&'a str]) -> Vec<&'a str> {
-        let items = names.iter().map(|&n| (n, &[][..]));
+        let items = names.iter().map(|&name| Target {
+            name,
+            tags: &[],
+            url: None,
+        });
         rank(query, items).into_iter().map(|i| names[i]).collect()
     }
 
     /// Item names matching `query`, for items given as (name, tags).
     fn find_tagged<'a>(query: &str, items: &[(&'a str, Vec<String>)]) -> Vec<&'a str> {
-        let input = items.iter().map(|(n, t)| (*n, &t[..]));
+        let input = items.iter().map(|(name, tags)| Target {
+            name,
+            tags,
+            url: None,
+        });
         rank(query, input).into_iter().map(|i| items[i].0).collect()
+    }
+
+    #[test]
+    fn links_filter_by_hosting_url_prefix() {
+        let items = [
+            ("a.gif", Some("https://tenor.com/view/a")),
+            ("b.gif", Some("https://cdn.discordapp.com/b.gif")),
+            ("c.gif", None),
+            ("d.gif", Some("http://old.example/d")),
+        ];
+        let find = |query| -> Vec<&str> {
+            let input = items.iter().map(|(name, url)| Target {
+                name,
+                tags: &[],
+                url: *url,
+            });
+            rank(query, input).into_iter().map(|i| items[i].0).collect()
+        };
+        assert_eq!(find("https://TENOR.com"), ["a.gif"]);
+        assert_eq!(find("https://"), ["a.gif", "b.gif"]);
+        assert_eq!(find("https:// gif b"), ["b.gif"], "with other words");
+        assert!(find("https://tenor.com/view/x").is_empty());
     }
 
     fn tags(list: &[&str]) -> Vec<String> {

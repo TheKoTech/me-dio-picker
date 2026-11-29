@@ -4,6 +4,7 @@
 
 pub mod clipboard;
 pub mod edit;
+pub mod import;
 pub mod index;
 pub mod library;
 pub mod media;

@@ -3,12 +3,11 @@
 Product spec is settled in [spec/](spec/README.md). Technical items are the agent's to decide and record in [DECISIONS.md](DECISIONS.md), except the GUI stack, which the user confirms.
 
 ## Tech research
-- [ ] Clipboard: reading file / image / URL for import; serving data after exit for `--single` (copying a file as `text/uri-list` works with the user's apps)
+- [ ] Clipboard: serving data after exit for `--single` (copying a file as `text/uri-list` works with the user's apps; reading for import is done, see DECISIONS "import")
 - [ ] Video decoding on Android (desktop calls the `ffmpeg` program, see DECISIONS); rotated phone videos play unrotated (rotation metadata is ignored)
 - [ ] Preview cache cleanup: entries for edited, renamed or deleted files are never removed; also measure GPU memory with large animations (the 160-point cards decode about 6x the pixels of the old 64-point tiles)
-- [ ] Saving hashes the file on the UI thread (BLAKE3, fast, but a large video may stall a frame); move it off the thread if it shows
-- [ ] HTTP + URL resolution: reqwest; Tenor page → media URL (API key vs scraping), Discord CDN links
-- [ ] Dedupe on import (spec: same content is skipped): reuse the index's BLAKE3 hashes; hashing every file at startup is too slow, so hash on import and compare by length first
+- [ ] Saving hashes the file on the UI thread (BLAKE3, fast, but a large video may stall a frame), and so does the duplicate check when an import arrives (only same-length files); reading clipboard image data on Ctrl+V also runs on the UI thread. Move them off the thread if they show
+- [ ] Tenor scraping depends on the page's `og:image` tag; if Tenor changes its pages, consider its API (needs a key)
 - [ ] Config file location and format (`directories` crate); single-instance behaviour if `mdp` runs while open
 - [ ] Packaging: AUR / AppImage / Flatpak first; Android later
 

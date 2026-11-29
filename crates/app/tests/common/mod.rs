@@ -2,9 +2,10 @@
 
 #![allow(dead_code)] // each test binary uses a different subset
 
+use eframe::egui;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use mdp_core::clipboard::Clipboard;
+use mdp_core::clipboard::{Clipboard, Content};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -26,6 +27,8 @@ pub fn place(src: &str, dest: &Path) {
 pub struct FakeClipboard {
     files: Arc<Mutex<Vec<PathBuf>>>,
     texts: Arc<Mutex<Vec<String>>>,
+    /// What a paste reads.
+    content: Arc<Mutex<Option<Content>>>,
 }
 
 impl FakeClipboard {
@@ -35,6 +38,11 @@ impl FakeClipboard {
 
     pub fn copied_texts(&self) -> Vec<String> {
         self.texts.lock().unwrap().clone()
+    }
+
+    /// Set what the next paste reads.
+    pub fn hold(&self, content: Content) {
+        *self.content.lock().unwrap() = Some(content);
     }
 }
 
@@ -48,12 +56,29 @@ impl Clipboard for FakeClipboard {
         self.texts.lock().unwrap().push(text.to_owned());
         Ok(())
     }
+
+    fn read(&mut self) -> Content {
+        self.content
+            .lock()
+            .unwrap()
+            .clone()
+            .unwrap_or(Content::Empty)
+    }
 }
 
 pub fn start(library: PathBuf, clipboard: FakeClipboard) -> Harness<'static, mdp::App> {
+    start_with(library, clipboard, mdp::Launch::Gallery)
+}
+
+/// Start the app as a command-line flag would.
+pub fn start_with(
+    library: PathBuf,
+    clipboard: FakeClipboard,
+    launch: mdp::Launch,
+) -> Harness<'static, mdp::App> {
     Harness::builder()
         .with_size([800.0, 600.0])
-        .build_eframe(move |cc| mdp::App::new(cc, Some(library), None, Box::new(clipboard)))
+        .build_eframe(move |cc| mdp::App::new(cc, Some(library), None, Box::new(clipboard), launch))
 }
 
 /// Step the app until `label` shows up; the scan and decoding run on background threads.
@@ -80,4 +105,18 @@ pub fn settle(harness: &mut Harness<mdp::App>) {
         );
         std::thread::sleep(Duration::from_millis(10));
     }
+}
+
+/// From the search box into the grid: Tab passes the Add button first (spec: search, Add, grid).
+pub fn tab_into_grid(harness: &mut Harness<mdp::App>) {
+    harness.key_press(egui::Key::Tab);
+    harness.key_press(egui::Key::Tab);
+    settle(harness);
+}
+
+/// From the grid back to the search box, past the Add button.
+pub fn tab_back_to_search(harness: &mut Harness<mdp::App>) {
+    harness.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::Tab);
+    harness.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::Tab);
+    settle(harness);
 }

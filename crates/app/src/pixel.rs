@@ -46,20 +46,22 @@ pub fn input(ui: &mut Ui, edit: TextEdit, width: f32) -> Response {
     resp
 }
 
+/// Width of a [`button`] labelled `text`.
+pub fn button_width(ui: &Ui, text: &str) -> f32 {
+    let text = ui
+        .painter()
+        .layout_no_wrap(text.into(), theme::font(), theme::ACCENT);
+    text.size().x.round() + 12.0
+}
+
 /// Text button in a stepped frame; inverted on hover and focus, dim when disabled.
 pub fn button(ui: &mut Ui, text: &str, enabled: bool) -> Response {
-    let width = ui
-        .painter()
-        .layout_no_wrap(text.into(), theme::font(), theme::ACCENT)
-        .size()
-        .x
-        .round();
     let sense = if enabled {
         Sense::click()
     } else {
         Sense::hover()
     };
-    let (rect, resp) = ui.allocate_exact_size(vec2(width + 12.0, ROW), sense);
+    let (rect, resp) = ui.allocate_exact_size(vec2(button_width(ui, text), ROW), sense);
     let rect = rect.round();
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, text));
     let p = ui.painter();

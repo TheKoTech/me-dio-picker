@@ -1,16 +1,17 @@
 //! The editor: a full view with one item's media and its name, folder, tags and URL inputs;
-//! save, delete and leave. Spec: docs/spec/editor.md.
+//! save, delete and leave. Edits library items and new ones being added. Spec: docs/spec/editor.md.
 
 use crate::anim::Anim;
 use crate::{pixel, theme};
 use eframe::egui::{self, Align2, Id, Key, Modifiers, Rect, Sense, TextEdit, pos2, vec2};
 use mdp_core::edit::{self, Edit};
+use mdp_core::import::Staged;
 use mdp_core::library::Item;
 use mdp_core::preview::Previews;
 use mdp_core::search;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 
 /// Room below the media for the inputs, messages and buttons.
 const FORM_HEIGHT: f32 = 170.0;
@@ -23,6 +24,8 @@ pub enum Outcome {
     Stay,
     Back,
     Saved(Item),
+    /// A new item was saved into the library.
+    Added(Item),
     Deleted,
 }
 
@@ -30,14 +33,28 @@ pub enum Outcome {
 enum Dialog {
     /// Unsaved changes: Save, Discard or Keep editing.
     Leave,
+    /// Leaving a new item: Discard or Keep editing.
+    Discard,
     Delete,
 }
 
+/// What the editor works on.
+enum Target {
+    /// Index of a library item in the gallery's items.
+    Existing(usize),
+    /// Media being added; nothing is in the library until Save.
+    New(Staged),
+}
+
 pub struct Editor {
-    /// Index of the item in the gallery's items.
-    item: usize,
+    target: Target,
+    /// The item as opened (for a new item: what the import suggests).
     original: Item,
+    /// Shown above the inputs, e.g. "Already in the library".
+    note: Option<&'static str>,
     name: String,
+    /// Editable for new items only (spec: moving isn't supported yet).
+    folder: String,
     tags: String,
     url: String,
     /// The inputs as opened, to tell unsaved changes.
@@ -68,13 +85,53 @@ struct Media {
 }
 
 impl Editor {
+    /// Edit library item `items[item]`, with an optional note above the inputs.
     pub fn new(
         ctx: &egui::Context,
         items: &[Item],
         item: usize,
+        note: Option<&'static str>,
         cache_dir: Option<PathBuf>,
     ) -> Self {
         let original = items[item].clone();
+        Self::build(
+            ctx,
+            items,
+            Target::Existing(item),
+            original,
+            note,
+            cache_dir,
+        )
+    }
+
+    /// Edit media being added, prefilled with what the import suggests.
+    pub fn new_item(
+        ctx: &egui::Context,
+        items: &[Item],
+        staged: Staged,
+        cache_dir: Option<PathBuf>,
+    ) -> Self {
+        let original = Item {
+            path: staged.path.clone(),
+            name: staged.name.clone(),
+            folder: PathBuf::new(),
+            modified: SystemTime::now(),
+            size: staged.size,
+            tags: Vec::new(),
+            url: staged.url.clone(),
+            missing: false,
+        };
+        Self::build(ctx, items, Target::New(staged), original, None, cache_dir)
+    }
+
+    fn build(
+        ctx: &egui::Context,
+        items: &[Item],
+        target: Target,
+        original: Item,
+        note: Option<&'static str>,
+        cache_dir: Option<PathBuf>,
+    ) -> Self {
         let mut counts: HashMap<&str, usize> = HashMap::new();
         for tag in items.iter().flat_map(|i| &i.tags) {
             *counts.entry(tag).or_default() += 1;
@@ -86,8 +143,10 @@ impl Editor {
         let url = original.url.clone().unwrap_or_default();
         let ctx = ctx.clone();
         Self {
-            item,
+            target,
+            note,
             name: original.name.clone(),
+            folder: original.folder.to_string_lossy().into_owned(),
             initial: [original.name.clone(), tags.clone(), url.clone()],
             tags,
             url,
@@ -109,9 +168,12 @@ impl Editor {
         }
     }
 
-    /// Index of the edited item in the gallery's items.
-    pub fn item(&self) -> usize {
-        self.item
+    /// Index of the edited library item in the gallery's items; `None` for a new item.
+    pub fn item(&self) -> Option<usize> {
+        match self.target {
+            Target::Existing(i) => Some(i),
+            Target::New(_) => None,
+        }
     }
 
     fn dirty(&self) -> bool {
@@ -160,8 +222,13 @@ impl Editor {
     }
 
     fn leave(&mut self) -> Outcome {
-        if self.dirty() {
-            self.dialog = Some(Dialog::Leave);
+        // Spec: leaving a new item always asks, even without changes.
+        let dialog = match self.target {
+            Target::New(_) => Some(Dialog::Discard),
+            Target::Existing(_) => self.dirty().then_some(Dialog::Leave),
+        };
+        if let Some(dialog) = dialog {
+            self.dialog = Some(dialog);
             self.focus_dialog = true;
             Outcome::Stay
         } else {
@@ -169,10 +236,29 @@ impl Editor {
         }
     }
 
+    /// Why the typed name can't be saved, if it can't.
+    fn name_error(&self, items: &[Item]) -> Option<&'static str> {
+        match self.target {
+            Target::Existing(i) => (self.name != self.original.name)
+                .then(|| edit::name_error(&self.name, &self.original.folder, items, Some(i)))
+                .flatten(),
+            Target::New(_) => {
+                let folder = edit::folder_path(&self.folder);
+                edit::name_error(&self.name, &folder, items, None)
+            }
+        }
+    }
+
+    fn folder_error(&self) -> Option<String> {
+        match self.target {
+            Target::New(_) => edit::folder_error(&self.folder),
+            Target::Existing(_) => None,
+        }
+    }
+
     /// The edit as typed, or `None` while an input is invalid.
     fn edit(&self, items: &[Item]) -> Option<Edit> {
-        let name_ok = self.name == self.original.name
-            || edit::name_error(&self.name, items, self.item).is_none();
+        let name_ok = self.name_error(items).is_none() && self.folder_error().is_none();
         Some(Edit {
             name: name_ok.then(|| self.name.clone())?,
             tags: edit::parse_tags(&self.tags),
@@ -184,8 +270,14 @@ impl Editor {
         let Some(edit) = self.edit(items) else {
             return Outcome::Stay; // the inputs already show why
         };
-        match edit::save(root, items, self.item, &edit) {
-            Ok(item) => Outcome::Saved(item),
+        let saved = match &self.target {
+            Target::Existing(i) => edit::save(root, items, *i, &edit).map(Outcome::Saved),
+            Target::New(staged) => {
+                edit::add(root, items, staged, &self.folder, &edit).map(Outcome::Added)
+            }
+        };
+        match saved {
+            Ok(outcome) => outcome,
             Err(e) => {
                 self.error = Some(e);
                 Outcome::Stay
@@ -203,6 +295,11 @@ impl Editor {
     ) -> Outcome {
         let focus_first = std::mem::take(&mut self.focus_first_input);
         let missing = self.original.missing;
+        let new = matches!(self.target, Target::New(_));
+        if let Some(note) = self.note {
+            ui.colored_label(theme::ACCENT, note);
+            ui.add_space(4.0);
+        }
 
         let ext = self
             .original
@@ -229,20 +326,26 @@ impl Editor {
             }
             ui.colored_label(theme::DIM, &ext);
         });
-        if self.name != self.original.name
-            && let Some(e) = edit::name_error(&self.name, items, self.item)
-        {
-            message(ui, e);
+        if let Some(e) = self.name_error(items) {
+            message(ui, e, theme::ERROR);
         }
 
-        let mut folder = self.original.folder.to_string_lossy().into_owned();
         row(ui, "Folder", Some(pixel::folder_icon()), |ui| {
-            // Spec: moving isn't supported yet.
-            ui.add_enabled_ui(false, |ui| {
-                let edit = single(&mut folder).hint_text("Library root");
+            // Spec: moving existing items isn't supported yet.
+            ui.add_enabled_ui(new, |ui| {
+                let edit = single(&mut self.folder).hint_text("Library root");
                 pixel::input(ui, edit, ui.available_width()).accessible_name("Folder");
             });
         });
+        match self.folder_error() {
+            Some(e) => message(ui, &e, theme::ERROR),
+            None if new && !root.join(edit::folder_path(&self.folder)).is_dir() => message(
+                ui,
+                "Folder doesn't exist. Will be created on save.",
+                theme::DIM,
+            ),
+            None => {}
+        }
 
         let mut tags_rect = None;
         row(ui, "Tags", Some(pixel::tag_icon()), |ui| {
@@ -263,10 +366,10 @@ impl Editor {
             pixel::input(ui, edit, ui.available_width()).accessible_name("URL");
         });
         if let Err(e) = edit::parse_url(&self.url) {
-            message(ui, e);
+            message(ui, e, theme::ERROR);
         }
         if let Some(e) = &self.error {
-            message(ui, e);
+            message(ui, e, theme::ERROR);
         }
 
         ui.add_space(4.0);
@@ -277,7 +380,7 @@ impl Editor {
                 outcome = self.save(items, root);
             }
             ui.add_space(4.0);
-            if pixel::button(ui, "Delete", true).clicked() {
+            if !new && pixel::button(ui, "Delete", true).clicked() {
                 self.dialog = Some(Dialog::Delete);
                 self.focus_dialog = true;
             }
@@ -406,6 +509,10 @@ impl Editor {
                 Dialog::Leave => (
                     "Save changes before leaving?".into(),
                     &["Save", "Discard", "Keep editing"],
+                ),
+                Dialog::Discard => (
+                    "Discard this new item?".into(),
+                    &["Discard", "Keep editing"],
                 ),
                 Dialog::Delete => (
                     format!("Delete {} permanently?", self.original.name),
@@ -542,11 +649,11 @@ fn row(
     ui.add_space(4.0);
 }
 
-/// Inline validation or failure message.
-fn message(ui: &mut egui::Ui, text: &str) {
+/// Inline message under an input: validation errors, failures, notes.
+fn message(ui: &mut egui::Ui, text: &str, color: egui::Color32) {
     ui.horizontal(|ui| {
         ui.add_space(LABEL_WIDTH + ui.spacing().item_spacing.x);
-        ui.colored_label(theme::ERROR, text);
+        ui.colored_label(color, text);
     });
 }
 

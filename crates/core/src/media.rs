@@ -17,14 +17,24 @@ pub enum Kind {
     Video,
 }
 
+/// Supported file extensions (spec: docs/spec/library.md#formats-mvp), lowercase.
+pub const EXTENSIONS: &[(&str, Kind)] = &[
+    ("gif", Kind::Image),
+    ("png", Kind::Image),
+    ("jpg", Kind::Image),
+    ("jpeg", Kind::Image),
+    ("webp", Kind::Image),
+    ("mp4", Kind::Video),
+    ("webm", Kind::Video),
+];
+
 /// Media kind by file extension; `None` for unsupported files.
 pub fn kind(path: &Path) -> Option<Kind> {
     let ext = path.extension()?.to_str()?.to_ascii_lowercase();
-    match ext.as_str() {
-        "gif" | "png" | "jpg" | "jpeg" | "webp" => Some(Kind::Image),
-        "mp4" | "webm" => Some(Kind::Video),
-        _ => None,
-    }
+    EXTENSIONS
+        .iter()
+        .find(|(e, _)| *e == ext)
+        .map(|(_, kind)| *kind)
 }
 
 /// Pixel size from the file header, without decoding.

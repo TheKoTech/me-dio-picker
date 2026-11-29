@@ -2,6 +2,16 @@
 
 Agent-made technical and architectural choices; the user may override any of them. Entry format: what was chosen, why, what was rejected. Newest first. Split into `docs/decisions/<topic>.md` when this file grows.
 
+## 2026-11-29: import (feat-010)
+
+- **Staging** (`mdp_core::import`): every source becomes a `Staged` file the editor previews: the user's own file (copied only on Save, by `edit::add`), or a temporary file in the system temp folder (`me-dio-picker/import-<pid>-<n>.<ext>`) for downloads and clipboard images, removed when the `Staged` value is dropped. Imports run on a background thread (`add::Running`), one at a time; the result waits for the library scan and for an open editor to close.
+- **Duplicates:** compare file length with library items first and BLAKE3-hash only same-length files, so a normal import hashes at most a few files.
+- **HTTP:** `ureq` 3 (blocking, rustls, small) on the import thread, 60 s timeout, neutral `me-dio-picker` user agent, read in 64 KB chunks so Cancel stops it, 100 MB cap (header and stream). The extension comes from `Content-Type`, else the URL. Rejected: `reqwest` (pulls in tokio for one request at a time).
+- **Tenor:** a `tenor.com` page link (no media extension) is fetched and its `og:image` (the full GIF on `media1.tenor.com`) is downloaded. The name is `og:title` up to " GIF". Checked against a live page on 2026-11-29. Rejected: the Tenor API (needs a key).
+- **Clipboard:** eframe's `clipboard_shortcuts` is off, because otherwise Ctrl+V only reaches the app as text or pixels, and a copied file without text never arrives. `App::clipboard_keys` turns Ctrl+C/X back into egui's Copy/Cut events, and handles Ctrl+V by reading `Clipboard::read` (arboard: file list, then image plus HTML, then text). It routes the result per view and gives text to inputs as `Event::Paste`. A browser's copied image comes with HTML whose `<img src>` is the original's link; it is downloaded, with the pixels (saved as PNG via `image`) as the fallback. The `clip-…` name uses local time via `chrono` (already in the tree through `nom-exif`).
+- **File picker:** `rfd` (the XDG desktop portal on Linux) on the import thread, so the UI keeps drawing. Rejected: `egui_file` or a hand-made picker (worse than the system one).
+- **Folder rules** (`edit::folder_error`): `/`-separated segments, each following the name rules; empty, `.` and `..` segments and a leading `/` are rejected; trailing slashes are ignored.
+
 ## 2026-11-29: index, tags and the editor (feat-009)
 
 - **Index:** one JSON file, `.me-dio-picker/index.json` inside the library (hidden, so the scan skips it), written atomically (temp file + rename), via `serde_json`. Entries exist only for items with tags or a URL: path relative to the root (`/`-separated), file length, BLAKE3 hash, modification time, tags, URL. Plain files need no entry, so a fresh library writes nothing. A damaged index stops the library from opening instead of being replaced, so tags are never silently lost. Each save reloads, edits and rewrites the file (small even at 20k items).

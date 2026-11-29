@@ -10,13 +10,16 @@ publish.workspace = true
 [dependencies]
 arboard.workspace = true
 blake3.workspace = true
+chrono.workspace = true
 directories.workspace = true
 image.workspace = true
 nom-exif.workspace = true
+percent-encoding.workspace = true
 qoi.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 strsim.workspace = true
+ureq.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libc.workspace = true
