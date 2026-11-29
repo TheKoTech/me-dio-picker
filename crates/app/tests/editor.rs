@@ -106,6 +106,39 @@ fn saving_renames_the_file_and_makes_tags_and_url_usable() {
 }
 
 #[test]
+fn enter_in_an_input_saves_unless_an_input_is_invalid() {
+    let tmp = tempfile::tempdir().unwrap();
+    let library = tmp.path().join("library");
+    place("wide.png", &library.join("wide.png"));
+    place("tall.gif", &library.join("tall.gif"));
+    let mut harness = start(library.clone(), FakeClipboard::default());
+    wait_for(&mut harness, "tall");
+    open_with_right_click(&mut harness, "wide");
+
+    // Section: a clashing name blocks Enter, and the typed name stays
+    retype(&mut harness, "Name", "tall");
+    harness.key_press(Key::Enter);
+    settle(&mut harness);
+    assert_eq!(
+        harness.get_by_label("Name").value().as_deref(),
+        Some("tall"),
+        "editor closed or name lost on an invalid Enter"
+    );
+    assert!(library.join("wide.png").is_file(), "invalid name saved");
+
+    // Section: with a valid name, Enter in the URL input saves and returns to the gallery
+    retype(&mut harness, "Name", "panorama");
+    retype(&mut harness, "URL", "https://tenor.com/view/wide");
+    harness.key_press(Key::Enter);
+    settle(&mut harness);
+    assert!(library.join("panorama.png").is_file(), "Enter did not save");
+    assert!(
+        harness.query_by_label("Search").is_some(),
+        "Enter did not return to the gallery"
+    );
+}
+
+#[test]
 fn leaving_with_unsaved_changes_asks_first() {
     let tmp = tempfile::tempdir().unwrap();
     let library = tmp.path().join("library");

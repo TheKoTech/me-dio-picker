@@ -27,5 +27,4 @@ Decided as "later", not open questions. Move an item into the relevant spec file
 
 ## Known UI bugs (to fix later)
 
-- **Enter should submit forms, like a web `<form>`**: Enter in an editor input saves, as Save would (blocked while an input is invalid); in the Add dialog's URL input it already starts the download.
 - **Centred dialogs flicker on odd window sizes**: when the window's width or height is an odd number of pixels, the Add dialog and the editor's dialogs (`egui::Modal`) flicker along that axis. Likely cause, unverified: centring lands the dialog on a half pixel (half of an odd size, at 2x zoom), and egui's rounding flips between the two neighbouring pixels from frame to frame. Likely fix: place the dialog at a whole-point position computed from the window size, instead of egui's centred anchor.

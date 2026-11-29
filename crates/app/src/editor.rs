@@ -199,6 +199,12 @@ impl Editor {
                 self.suggestions_hidden = true;
             }
             self.suggestion_keys(&ctx, tags_id, &suggestions);
+            // Spec: Enter in an input saves, like a web form (a picked suggestion took it above).
+            if ctx.egui_wants_keyboard_input()
+                && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter))
+            {
+                return self.save(items, root);
+            }
         }
 
         if pixel::button(ui, "Back", true).clicked() {
@@ -672,6 +678,6 @@ fn message(ui: &mut egui::Ui, text: &str, color: egui::Color32) {
 }
 
 fn single(text: &mut String) -> TextEdit<'_> {
-    // Enter would drop focus; in the tags input it accepts a suggestion instead.
+    // Enter would drop focus; the editor handles it (save, or accept a suggestion).
     TextEdit::singleline(text).return_key(None)
 }

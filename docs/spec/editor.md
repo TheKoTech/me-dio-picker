@@ -54,7 +54,7 @@ Validation is shown inline and keeps what the user typed:
 
 ## Saving and leaving
 
-- Saving happens only through Save or Ctrl+S. After saving, the gallery returns with the edited card focused. A new item appears at the top of the grid (newest first) and is focused if the search shows it; the search text is kept.
+- Saving happens only through Save, Ctrl+S, or Enter in any input (like a web form; blocked while an input is invalid; with a tag suggestion picked, Enter accepts it instead). After saving, the gallery returns with the edited card focused. A new item appears at the top of the grid (newest first) and is focused if the search shows it; the search text is kept.
 - A new item's editor has no Delete button. Leaving it (Esc, Back) always asks "Discard this new item?" with Discard and Keep editing (focused), even without changes.
 - Leaving with unsaved changes (Esc, Back) asks "Save changes before leaving?" with Save, Discard and Keep editing (focused). Esc on the question means Keep editing.
 - The gallery search text and grid position are kept.

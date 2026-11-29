@@ -127,7 +127,17 @@
         "feat-010"
       ],
       "status": "done",
-      "evidence": "2026-11-29 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK (e2e tests/add.rs: the http test now asserts the URL input is focused on open instead of focusing it; checked to fail without the change). Not yet seen by the user."
+      "evidence": "2026-11-29 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK (e2e tests/add.rs: the http test now asserts the URL input is focused on open instead of focusing it; checked to fail without the change). User confirmed it works 2026-11-29."
+    },
+    {
+      "id": "feat-014",
+      "name": "Enter saves the editor",
+      "description": "Enter in any editor input saves, as Save would (blocked while an input is invalid; a picked tag suggestion takes Enter first); docs/spec/editor.md#saving-and-leaving",
+      "dependencies": [
+        "feat-009"
+      ],
+      "status": "done",
+      "evidence": "2026-11-29 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK (new e2e test in tests/editor.rs: Enter with a clashing name keeps the editor and the typed name, Enter in the URL input saves and returns to the gallery; checked to fail without the change; the tag suggestion test still accepts with Enter). Not yet seen by the user."
     }
   ]
 }
