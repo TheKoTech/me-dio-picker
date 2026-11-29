@@ -277,3 +277,34 @@ fn an_item_whose_file_is_gone_keeps_its_card() {
     );
     assert!(clipboard.copied().is_empty(), "copied a missing file");
 }
+
+#[test]
+fn a_card_returned_to_by_mouse_does_not_look_hovered() {
+    let tmp = tempfile::tempdir().unwrap();
+    let library = tmp.path().join("library");
+    place("wide.png", &library.join("wide.png"));
+    let mut harness = start(library, FakeClipboard::default());
+    wait_for(&mut harness, "wide");
+    // The Edit button shows only on a hovered or visibly focused card.
+    let edit_shown = |harness: &Harness<mdp::App>| {
+        harness
+            .query_by_role_and_label(Role::Button, "Edit")
+            .is_some()
+    };
+
+    // Section: Edit, then Back, by mouse: the card keeps focus but not the hover look
+    harness.get_by_role_and_label(Role::Button, "wide").hover();
+    settle(&mut harness);
+    harness.get_by_role_and_label(Role::Button, "Edit").click();
+    settle(&mut harness);
+    harness.get_by_role_and_label(Role::Button, "Back").click();
+    settle(&mut harness);
+    let tile = harness.get_by_role_and_label(Role::Button, "wide");
+    assert!(tile.is_focused(), "edited card lost focus");
+    assert!(!edit_shown(&harness), "card looks hovered after Back");
+
+    // Section: a key press shows the focus again
+    harness.key_press(Key::ArrowRight); // no card to the right: focus stays
+    settle(&mut harness);
+    assert!(edit_shown(&harness), "keyboard focus not shown");
+}

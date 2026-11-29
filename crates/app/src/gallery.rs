@@ -74,6 +74,9 @@ pub struct Gallery {
     /// Remembered horizontal line for left/right moves (see [`step`]).
     line: Option<Line>,
     flash: Option<Flash>,
+    /// The last input was a key, not the pointer: show which card has focus (like CSS
+    /// `:focus-visible`). A clicked card keeps focus without looking hovered.
+    focus_visible: bool,
     /// The library has videos but ffmpeg, which decodes them, is missing.
     needs_ffmpeg: bool,
 }
@@ -100,6 +103,7 @@ impl Gallery {
             focus_pending: false,
             line: None,
             flash: None,
+            focus_visible: false,
         };
         gallery.derive();
         gallery
@@ -183,6 +187,17 @@ impl Gallery {
             }
             return None;
         }
+        ui.input(|inp| {
+            if inp.pointer.any_pressed() {
+                self.focus_visible = false;
+            } else if inp
+                .events
+                .iter()
+                .any(|e| matches!(e, egui::Event::Key { pressed: true, .. }))
+            {
+                self.focus_visible = true;
+            }
+        });
         self.upload(ui.ctx());
         let width = ui.available_width().floor();
         if self.layout_width != Some(width) {
@@ -386,7 +401,8 @@ impl Gallery {
         };
         let resp = ui.interact(r, ui.scope_id().with(("tile", i)), sense);
         resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
-        let hot = resp.contains_pointer() || resp.has_focus();
+        let focused = resp.has_focus() && self.focus_visible;
+        let hot = resp.contains_pointer() || focused;
         let painter = ui.painter().clone();
         pixel::stepped_frame(
             &painter,
@@ -453,7 +469,7 @@ impl Gallery {
             if !item.tags.is_empty() {
                 tip = format!("{tip}\n{}", item.tags.join(", "));
             }
-            if resp.has_focus() {
+            if focused {
                 resp.show_tooltip_text(tip);
                 resp
             } else {

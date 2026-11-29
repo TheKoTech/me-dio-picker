@@ -5,7 +5,7 @@ The default view, shown when the app opens.
 ## Layout
 
 - Masonry grid of cards, 160 points wide (320 screen pixels). Each card shows the media (keeping its aspect ratio, filling the card width, no cropping), the name under it on one line, then the tags on one dim line after the tag icon (no tag line when there are none). Name and tags are cut off with `…`.
-- A dim border surrounds each card; it turns fully coloured on hover and keyboard focus.
+- A dim border surrounds each card; it turns fully coloured on hover and keyboard focus. Like the web's `:focus-visible`, focus only looks like this after keyboard use: a card focused by a click (or on returning from an editor opened by mouse) keeps focus without looking hovered.
 - Order: newest first (by date added; until import exists, the file's modification time).
 - When names repeat (ignoring case), the card shows the folder in dim text in front of the name (`memes/ cat`).
 - A tooltip with the full name, folder and tags appears on hover or focus only when the card cuts something off.
