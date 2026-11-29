@@ -81,3 +81,116 @@ fn video_tiles_have_the_shape_of_their_video() {
     );
     settle(&mut harness);
 }
+
+/// A library of `n` copies of a 2:1 image, named `t00`, `t01`, …
+fn many(n: usize) -> (tempfile::TempDir, std::path::PathBuf, Vec<String>) {
+    let tmp = tempfile::tempdir().unwrap();
+    let library = tmp.path().join("library");
+    let names: Vec<String> = (0..n).map(|i| format!("t{i:02}")).collect();
+    for name in &names {
+        place("wide.png", &library.join(format!("{name}.png")));
+    }
+    (tmp, library, names)
+}
+
+/// Rects of the cards drawn now, by name.
+fn cards(
+    harness: &egui_kittest::Harness<mdp::App>,
+    names: &[String],
+) -> Vec<(String, eframe::egui::Rect)> {
+    names
+        .iter()
+        .filter_map(|n| {
+            let node = harness.query_by_role_and_label(Role::Button, n)?;
+            Some((n.clone(), node.rect()))
+        })
+        .collect()
+}
+
+#[test]
+fn columns_widen_to_fill_the_window() {
+    let (_tmp, library, names) = many(12);
+    let mut harness = start(library, FakeClipboard::default());
+    wait_for(&mut harness, "t00");
+
+    // Section: at any width the cards span the row, at least 140 points wide; whole points
+    // leave less than one point per column at the right
+    for width in [800.0, 613.0, 431.0] {
+        harness.set_size(eframe::egui::vec2(width, 600.0));
+        settle(&mut harness);
+        // The Add button ends where the grid ends.
+        let edge = harness
+            .get_by_role_and_label(Role::Button, "Add")
+            .rect()
+            .max
+            .x;
+        let cards = cards(&harness, &names);
+        let left = cards.iter().map(|c| c.1.min.x).fold(f32::MAX, f32::min);
+        let right = cards.iter().map(|c| c.1.max.x).fold(0.0, f32::max);
+        let card = cards[0].1.width();
+        let columns = cards
+            .iter()
+            .filter(|c| c.1.min.y == cards[0].1.min.y)
+            .count();
+        assert_eq!(left, 8.0, "grid moved at {width}");
+        assert!(card >= 140.0, "cards narrower than 140 at {width}: {card}");
+        assert!(
+            right <= edge && edge - right < columns as f32,
+            "cards don't fill the row at {width}: end at {right}, row ends at {edge}"
+        );
+    }
+}
+
+#[test]
+fn a_resize_keeps_the_focused_card_else_the_top_card_in_place() {
+    let (_tmp, library, names) = many(60);
+    let mut harness = start(library, FakeClipboard::default());
+    // Newest first, so any name may be at the top; wait for the grid, then take its top.
+    while cards(&harness, &names).is_empty() {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        harness.step();
+    }
+    settle(&mut harness);
+    let top = cards(&harness, &names)
+        .iter()
+        .map(|c| c.1.min.y)
+        .fold(f32::MAX, f32::min);
+
+    // Section: a focused card further down stays where it was in the view
+    common::tab_into_grid(&mut harness);
+    for _ in 0..6 {
+        harness.key_press(eframe::egui::Key::ArrowDown);
+        settle(&mut harness);
+    }
+    let focused = |h: &egui_kittest::Harness<mdp::App>| {
+        cards(h, &names)
+            .into_iter()
+            .find(|(n, _)| h.get_by_role_and_label(Role::Button, n).is_focused())
+            .expect("no focused card")
+    };
+    let (name, before) = focused(&harness);
+    assert!(before.min.y > top + 300.0, "grid did not scroll");
+    harness.set_size(eframe::egui::vec2(613.0, 600.0));
+    settle(&mut harness);
+    let after = harness.get_by_role_and_label(Role::Button, &name).rect();
+    assert_eq!(after.min.y, before.min.y, "focused card {name} moved");
+    assert!(after.width() != before.width(), "columns did not change");
+
+    // Section: with focus in the search box, the card at the top of the view stays there
+    harness.get_by_label("Search").focus();
+    settle(&mut harness);
+    let (name, before) = cards(&harness, &names)
+        .into_iter()
+        .filter(|c| c.1.max.y > top)
+        .min_by(|a, b| {
+            a.1.min
+                .y
+                .total_cmp(&b.1.min.y)
+                .then(a.1.min.x.total_cmp(&b.1.min.x))
+        })
+        .unwrap();
+    harness.set_size(eframe::egui::vec2(431.0, 600.0));
+    settle(&mut harness);
+    let after = harness.get_by_role_and_label(Role::Button, &name).rect();
+    assert_eq!(after.min.y, before.min.y, "top card {name} moved");
+}

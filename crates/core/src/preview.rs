@@ -29,6 +29,8 @@ struct Job {
 /// A finished job: `None` frames when the file can't be decoded.
 pub struct Loaded {
     pub id: usize,
+    /// The requested size, `[w, h]` in pixels, to tell results of an older request apart.
+    pub size: [u32; 2],
     pub frames: Option<Vec<Frame>>,
 }
 
@@ -60,7 +62,12 @@ impl Previews {
                         continue; // scrolled away before a worker got to it
                     }
                     let frames = load(cache_dir.as_deref(), &job.path, job.w, job.h);
-                    if done_tx.send(Loaded { id: job.id, frames }).is_err() {
+                    let loaded = Loaded {
+                        id: job.id,
+                        size: [job.w, job.h],
+                        frames,
+                    };
+                    if done_tx.send(loaded).is_err() {
                         return;
                     }
                     on_loaded();

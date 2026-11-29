@@ -83,3 +83,9 @@ Agent-made technical and architectural choices; the user may override any of the
 - **Choice:** every dialog is an `egui::Modal` built by `pixel::modal`, which anchors its left-top corner at a whole-point offset computed from the window size and last frame's dialog size.
 - **Why:** egui's centred anchor puts the corner at half the free space, which on an odd window size (in pixels, at the 2x zoom) is a half point. The whole-point widgets inside then measure a different size, the centre moves, and the dialog flips between two pixels every frame. `tests/dialog.rs` reproduces it (x alternated 40.5 / 40.0) and guards the fix.
 - **Rejected:** a fixed dialog size (the content varies); changing egui's rounding (anchors don't allow it).
+
+## Grid columns fill the window
+
+- **Choice:** `gallery::columns` turns the grid width into a column count (140-point minimum) and a whole-point width; card heights, media rects and arrow-key columns follow that width. A card keeps its preview through resizes: new sizes are requested only after the width has held still for 300 ms (`SETTLE`), the old texture is drawn stretched until the new one arrives, and results carry their requested size (`preview::Loaded::size`) so a late result from an older request is ignored. On a resize, the focused card (if in view) or else the topmost card in view is put back at the same offset from the view's top.
+- **Why:** previews are decoded at the shown size; decoding on every frame of a window drag would flood the workers and the disk cache.
+- **Rejected:** a fixed set of preview sizes (blurry at most widths); scaling the fixed 160-point layout (text would scale too, against the spec).

@@ -19,13 +19,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-/// Card (column) width in points.
-const COL: f32 = 160.0;
+/// Narrowest card (column) in points; columns widen to fill the window (see [`columns`]).
+const MIN_COL: f32 = 140.0;
 const GAP: f32 = 6.0;
 /// Space between a card's border and its content.
 const INSET: f32 = 4.0;
-/// Media width inside a card.
-const IMAGE: f32 = COL - 2.0 * INSET;
+/// How long the width must hold still before previews are decoded at the new size.
+const SETTLE: Duration = Duration::from_millis(300);
 /// One line of text.
 const TEXT: f32 = 11.0;
 /// Decoded previews uploaded per frame, so a burst of results can't stall a frame.
@@ -40,8 +40,15 @@ struct Flash {
     at: Instant,
 }
 
-enum Slot {
-    Pending,
+/// A card's preview, requested at `size` pixels.
+struct Slot {
+    size: [u32; 2],
+    state: State,
+}
+
+enum State {
+    /// Decoding; the preview at the previous size, if any, is drawn stretched meanwhile.
+    Pending(Option<Anim>),
     Failed,
     Ready(Anim),
 }
@@ -61,6 +68,12 @@ pub struct Gallery {
     /// Card rect per grid position, relative to the grid's top-left corner.
     layout: Vec<Rect>,
     layout_width: Option<f32>,
+    /// When the width last changed, so previews wait until it holds still.
+    resized_at: Option<Instant>,
+    /// Last frame's visible part of the grid (content coordinates), to keep its place on resize.
+    viewport: Option<Rect>,
+    /// The current card had keyboard focus last frame.
+    current_focused: bool,
     content_height: f32,
     slots: HashMap<usize, Slot>,
     previews: Previews,
@@ -93,6 +106,9 @@ impl Gallery {
             items,
             layout: Vec::new(),
             layout_width: None,
+            resized_at: None,
+            viewport: None,
+            current_focused: false,
             content_height: 0.0,
             slots: HashMap::new(),
             previews: previews(ctx, cache_dir.clone()),
@@ -212,16 +228,36 @@ impl Gallery {
         });
         self.upload(ui.ctx());
         let width = ui.available_width().floor();
-        if self.layout_width != Some(width) {
-            self.relayout(width);
-        }
         let mut area = egui::ScrollArea::vertical().auto_shrink(false);
+        if self.layout_width != Some(width) {
+            // Spec: a resize keeps the focused card, else the top card, where it was in the view.
+            let resized = self.layout_width.is_some();
+            let anchor = self
+                .viewport
+                .filter(|_| resized)
+                .and_then(|v| self.anchor(v));
+            self.relayout(width);
+            if resized {
+                self.resized_at = Some(Instant::now());
+            }
+            if let Some((p, dy)) = anchor {
+                area = area.vertical_scroll_offset((self.layout[p].min.y - dy).max(0.0));
+            }
+        }
         if new_query {
             area = area.vertical_scroll_offset(0.0);
+        }
+        let settling = self
+            .resized_at
+            .map(|t| SETTLE.saturating_sub(t.elapsed()))
+            .filter(|left| !left.is_zero());
+        if let Some(left) = settling {
+            ui.ctx().request_repaint_after(left);
         }
         let mut edit = None;
         area.show_viewport(ui, |ui, viewport| {
             ui.set_height(self.content_height);
+            self.viewport = Some(viewport);
             let origin = ui.min_rect().min.round();
             // Preload half a screen above and below.
             let margin = viewport.height() * 0.5;
@@ -235,7 +271,7 @@ impl Gallery {
             if let Some(c) = self.current.filter(|c| !visible.contains(c)) {
                 visible.push(c);
             }
-            self.request(&visible, ui.ctx().pixels_per_point());
+            self.request(&visible, ui.ctx().pixels_per_point(), settling.is_none());
 
             let now = self.clock.elapsed();
             let mut next_change = Duration::MAX;
@@ -243,6 +279,9 @@ impl Gallery {
             for &p in &visible {
                 let r = self.layout[p].translate(origin.to_vec2());
                 let card = self.card(ui, p, r, now, tab_stop == Some(p));
+                if self.current == Some(p) {
+                    self.current_focused = card.response.has_focus();
+                }
                 if let Some(after) = card.until_next {
                     next_change = next_change.min(after);
                 }
@@ -358,31 +397,68 @@ impl Gallery {
     }
 
     fn relayout(&mut self, width: f32) {
-        let heights = self.shown.iter().map(|&i| card_height(&self.items[i]));
-        let (layout, height) = masonry(heights, width);
+        let (cols, col) = columns(width);
+        let image = col - 2.0 * INSET;
+        let heights = self
+            .shown
+            .iter()
+            .map(|&i| card_height(&self.items[i], image));
+        let (layout, height) = masonry(heights, cols, col);
         self.layout = layout;
         self.content_height = height;
         self.layout_width = Some(width);
     }
 
+    /// The grid position to keep in place on a resize, and its offset from the view's top:
+    /// the focused card if it is in `viewport`, else the topmost card there.
+    fn anchor(&self, viewport: Rect) -> Option<(usize, f32)> {
+        let seen = |p: &usize| {
+            let r = self.layout[*p];
+            r.max.y > viewport.min.y && r.min.y < viewport.max.y
+        };
+        let focused = self.current.filter(|p| self.current_focused && seen(p));
+        let p = focused.or_else(|| {
+            (0..self.layout.len()).filter(seen).min_by(|&a, &b| {
+                let (a, b) = (self.layout[a].min, self.layout[b].min);
+                a.y.total_cmp(&b.y).then(a.x.total_cmp(&b.x))
+            })
+        })?;
+        Some((p, self.layout[p].min.y - viewport.min.y))
+    }
+
     /// Keep previews for `visible` grid positions only (dropping a texture frees its GPU memory)
-    /// and queue missing ones.
-    fn request(&mut self, visible: &[usize], pixels_per_point: f32) {
+    /// and queue missing ones. Previews at another size are redone once the width has `settled`;
+    /// until then the old one is drawn stretched.
+    fn request(&mut self, visible: &[usize], pixels_per_point: f32, settled: bool) {
         let keep: HashSet<usize> = visible.iter().map(|&p| self.shown[p]).collect();
         self.slots.retain(|i, _| keep.contains(i));
         self.previews.set_wanted(keep);
         for &p in visible {
             let i = self.shown[p];
-            if self.slots.contains_key(&i) || self.items[i].missing {
+            if self.items[i].missing {
                 continue;
             }
             let r = image_rect(&self.items[i], self.layout[p]);
-            let (w, h) = (
+            let size = [
                 (r.width() * pixels_per_point).round() as u32,
                 (r.height() * pixels_per_point).round() as u32,
-            );
-            self.slots.insert(i, Slot::Pending);
-            self.previews.request(i, self.items[i].path.clone(), w, h);
+            ];
+            let old = match self.slots.remove(&i) {
+                None => None,
+                Some(slot) if slot.size == size || !settled => {
+                    self.slots.insert(i, slot);
+                    continue;
+                }
+                Some(Slot {
+                    state: State::Ready(anim) | State::Pending(Some(anim)),
+                    ..
+                }) => Some(anim),
+                Some(_) => None,
+            };
+            let state = State::Pending(old);
+            self.slots.insert(i, Slot { size, state });
+            let path = self.items[i].path.clone();
+            self.previews.request(i, path, size[0], size[1]);
         }
     }
 
@@ -391,16 +467,18 @@ impl Gallery {
             let Some(loaded) = self.previews.try_recv() else {
                 return;
             };
-            if !matches!(self.slots.get(&loaded.id), Some(Slot::Pending)) {
+            let Some(slot) = self.slots.get_mut(&loaded.id) else {
                 continue; // scrolled away meanwhile
+            };
+            if !matches!(slot.state, State::Pending(_)) || slot.size != loaded.size {
+                continue; // an older request
             }
-            let slot = match loaded.frames.filter(|f| !f.is_empty()) {
-                None => Slot::Failed,
+            slot.state = match loaded.frames.filter(|f| !f.is_empty()) {
+                None => State::Failed,
                 Some(frames) => {
-                    Slot::Ready(Anim::upload(ctx, &format!("tile-{}", loaded.id), frames))
+                    State::Ready(Anim::upload(ctx, &format!("tile-{}", loaded.id), frames))
                 }
             };
-            self.slots.insert(loaded.id, slot);
         }
         ctx.request_repaint(); // more results may be waiting
     }
@@ -438,22 +516,22 @@ impl Gallery {
                 theme::DIM,
             );
         };
-        let mut until_next = match self.slots.get(&i) {
+        let mut until_next = match self.slots.get(&i).map(|s| &s.state) {
             _ if item.missing => {
                 placeholder("missing image");
                 None
             }
-            Some(Slot::Ready(anim)) => {
+            Some(State::Ready(anim) | State::Pending(Some(anim))) => {
                 let (texture, until_next) = anim.frame_at(now);
                 let uv = Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0));
                 painter.image(texture.id(), image, uv, Color32::WHITE);
                 until_next
             }
-            Some(Slot::Failed) => {
+            Some(State::Failed) => {
                 placeholder("?");
                 None
             }
-            Some(Slot::Pending) | None => {
+            Some(State::Pending(None)) | None => {
                 placeholder("");
                 None
             }
@@ -466,7 +544,7 @@ impl Gallery {
             append(&mut name, &format!("{folder}/ "), theme::DIM);
         }
         append(&mut name, &item.name, theme::ACCENT);
-        let name = one_line(ui, name, IMAGE);
+        let name = one_line(ui, name, image.width());
         let mut cut = name.elided;
         let y = image.max.y + 3.0;
         painter.galley(pos2(image.min.x, y), name, theme::ACCENT);
@@ -476,7 +554,7 @@ impl Gallery {
             pixel::icon(ui, pixel::tag_icon(), icon, theme::DIM);
             let mut tags = LayoutJob::default();
             append(&mut tags, &item.tags.join(", "), theme::DIM);
-            let tags = one_line(ui, tags, IMAGE - 11.0);
+            let tags = one_line(ui, tags, image.width() - 11.0);
             cut |= tags.elided;
             painter.galley(pos2(image.min.x + 11.0, y), tags, theme::DIM);
         }
@@ -524,25 +602,27 @@ fn previews(ctx: &egui::Context, cache_dir: Option<PathBuf>) -> Previews {
     Previews::new(cache_dir, move || ctx.request_repaint())
 }
 
-fn image_height(item: &Item) -> f32 {
+/// Media height in a card whose media is `width` points wide.
+fn image_height(item: &Item, width: f32) -> f32 {
     let [w, h] = item.size.unwrap_or([1, 1]);
-    (IMAGE * h as f32 / w as f32).round().max(8.0)
+    (width * h as f32 / w as f32).round().max(8.0)
 }
 
 /// Spec: media on top, the name under it, then the tags when there are any.
-fn card_height(item: &Item) -> f32 {
+fn card_height(item: &Item, image_width: f32) -> f32 {
     let tags = if item.tags.is_empty() {
         0.0
     } else {
         2.0 + TEXT
     };
-    INSET + image_height(item) + 3.0 + TEXT + tags + INSET
+    INSET + image_height(item, image_width) + 3.0 + TEXT + tags + INSET
 }
 
 fn image_rect(item: &Item, card: Rect) -> Rect {
+    let width = card.width() - 2.0 * INSET;
     Rect::from_min_size(
         card.min + vec2(INSET, INSET),
-        vec2(IMAGE, image_height(item)),
+        vec2(width, image_height(item, width)),
     )
 }
 
@@ -630,10 +710,17 @@ fn flash_label(ui: &mut egui::Ui, r: Rect, text: &str) {
     ui.put(text_rect, label);
 }
 
+/// Spec: as many columns of at least [`MIN_COL`] as fit in `width`, widened to fill it; one
+/// narrower column when even that doesn't fit. Returns the count and the width, in whole points.
+fn columns(width: f32) -> (usize, f32) {
+    let cols = ((width + GAP) / (MIN_COL + GAP)).floor().max(1.0);
+    let col = ((width + GAP) / cols - GAP).floor();
+    (cols as usize, col.max(2.0 * INSET + 1.0))
+}
+
 /// Masonry: each card goes into the currently shortest column (the leftmost on a tie).
 /// Takes card heights; returns card rects and the content height. Sizes are whole points.
-fn masonry(card_heights: impl Iterator<Item = f32>, width: f32) -> (Vec<Rect>, f32) {
-    let cols = ((width + GAP) / (COL + GAP)).floor().max(1.0) as usize;
+fn masonry(card_heights: impl Iterator<Item = f32>, cols: usize, col: f32) -> (Vec<Rect>, f32) {
     let mut heights = vec![0.0f32; cols];
     let layout = card_heights
         .map(|height| {
@@ -641,7 +728,7 @@ fn masonry(card_heights: impl Iterator<Item = f32>, width: f32) -> (Vec<Rect>, f
                 .min_by(|a, b| heights[*a].total_cmp(&heights[*b]))
                 .unwrap_or(0);
             let r =
-                Rect::from_min_size(pos2(c as f32 * (COL + GAP), heights[c]), vec2(COL, height));
+                Rect::from_min_size(pos2(c as f32 * (col + GAP), heights[c]), vec2(col, height));
             heights[c] += height + GAP;
             r
         })
@@ -671,7 +758,8 @@ fn step(
     line: Option<Line>,
 ) -> Option<(usize, Option<Line>)> {
     let r = layout[from];
-    let col = |r: &Rect| (r.min.x / (COL + GAP)).round() as i32;
+    // All columns are as wide as this card.
+    let col = |o: &Rect| (o.min.x / (r.width() + GAP)).round() as i32;
     let others = layout.iter().enumerate().filter(|&(j, _)| j != from);
     let vertical = |down: bool| {
         others
@@ -789,7 +877,7 @@ mod tests {
         let heights = short_tiles
             .iter()
             .map(|&n| (n * 8 + (n - 1) * GAP as u32) as f32);
-        masonry(heights, columns as f32 * (COL + GAP) - GAP).0
+        masonry(heights, columns as usize, MIN_COL).0
     }
 
     /// Item number as drawn (1-based) after pressing `key` on item `from`, with no remembered line.
@@ -807,6 +895,19 @@ mod tests {
             visited.push(at + 1);
         }
         visited
+    }
+
+    #[test]
+    fn columns_fill_the_width_from_a_140_point_minimum() {
+        // Exactly two minimum columns and a gap.
+        assert_eq!(columns(286.0), (2, 140.0));
+        // One point short of a third column: the two widen to fill the row.
+        assert_eq!(columns(431.0), (2, 212.0));
+        assert_eq!(columns(432.0), (3, 140.0));
+        // Whole points: 1000 + 6 over 6 columns leaves 167.67 - 6, so 161 and 4 points spare.
+        assert_eq!(columns(1000.0), (6, 161.0));
+        // Narrower than the minimum: one column as wide as the window.
+        assert_eq!(columns(100.0), (1, 100.0));
     }
 
     #[test]
