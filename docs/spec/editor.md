@@ -30,7 +30,7 @@ After choosing media, the editor opens for the new item.
 
 ## Editor
 
-A full view that replaces the gallery: a text Back button (an icon button later), the media, then the inputs and the Save and Delete buttons.
+A full view that replaces the gallery: a text Back button (an icon button once the user's icon design exists, see [future.md](future.md)), the media, then the inputs and the Save and Delete buttons.
 
 - The media is scaled to fit the space above the inputs, keeping its shape; smaller media grows by whole steps so pixels stay sharp. It animates and loops like in the grid (videos: muted, first 10 seconds, no controls).
 - Inputs: Name (the extension is shown after it, never edited), Folder with the folder icon, Tags with the tag icon, URL.

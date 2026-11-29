@@ -56,7 +56,7 @@
         "feat-005"
       ],
       "status": "done",
-      "evidence": "2026-11-28 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK (core preview: video frame count, size, delay, 10 s cap on a 12 s 60 fps clip; core library: video sizes from headers, broken video has none; e2e gallery: video tiles keep 2:1 and 1:2 shapes; e2e no_ffmpeg: install hint with empty PATH; shape and hint tests checked to fail without their code). Not yet seen by the user (their library has no videos)."
+      "evidence": "2026-11-28 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK (core preview: video frame count, size, delay, 10 s cap on a 12 s 60 fps clip; core library: video sizes from headers, broken video has none; e2e gallery: video tiles keep 2:1 and 1:2 shapes; e2e no_ffmpeg: install hint with empty PATH; shape and hint tests checked to fail without their code). User tested 2026-11-29 with a real video: renders fine; copied into Discord and Telegram successfully. Confirmed."
     },
     {
       "id": "feat-007",
@@ -87,7 +87,7 @@
         "feat-008"
       ],
       "status": "done",
-      "evidence": "2026-11-29 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK, 35 tests, 6 runs without a failure (core: index save/rename-outside-app/missing/delete, name/tag/URL rules, strict tag search and suggestions; e2e tests/editor.rs: save renames and keeps the search text, URL copy, underscore tag search, unsaved-changes question, delete with Cancel focused, suggestions with a typo, missing file card). Cancel-focus and focus-after-save tests checked to fail without their code. Not yet seen by the user."
+      "evidence": "2026-11-29 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK, 35 tests, 6 runs without a failure (core: index save/rename-outside-app/missing/delete, name/tag/URL rules, strict tag search and suggestions; e2e tests/editor.rs: save renames and keeps the search text, URL copy, underscore tag search, unsaved-changes question, delete with Cancel focused, suggestions with a typo, missing file card). Cancel-focus and focus-after-save tests checked to fail without their code. User checked 2026-11-29: the gallery scroll position survives gallery -> editor -> gallery."
     },
     {
       "id": "feat-010",
@@ -107,7 +107,7 @@
         "feat-009"
       ],
       "status": "done",
-      "evidence": "2026-11-29 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK (new e2e test in tests/editor.rs measures the gaps around the name error; without the fix it fails with 7 above and 6 below, the fix moves 4 points from above to below). Not yet seen by the user."
+      "evidence": "2026-11-29 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK (new e2e test in tests/editor.rs measures the gaps around the name error; without the fix it fails with 7 above and 6 below, the fix moves 4 points from above to below). User checked 2026-11-29: the message now looks evenly spaced above and below, which they consider correct. Confirmed."
     },
     {
       "id": "feat-012",

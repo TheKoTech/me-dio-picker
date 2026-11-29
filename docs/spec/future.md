@@ -24,3 +24,4 @@ Decided as "later", not open questions. Move an item into the relevant spec file
 - **Minimum column width in settings/config**: the 140-point minimum of the columns (see [gallery.md](gallery.md#layout)).
 - **Multiple libraries ("galleries")**, Obsidian vault model: one library open at a time, each fully self-contained, no interoperability between them. Builds on the current single library (see [library.md](library.md#folder)) and on configurable library location. Separate from the **Folders UI**, which manages subfolders inside one library.
 - **Packaging** (backlog: bring back only when the user asks): AUR / AppImage / Flatpak first, Android later. The MVP is for personal use; the user builds the binary and shares it by hand.
+- **Icons with a proper design** (from the user): pencil (Edit), video placeholder, Back. Text labels and the "?" placeholder stay until then.

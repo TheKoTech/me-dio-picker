@@ -13,7 +13,7 @@ The default view, shown when the app opens.
 - A tooltip with the full name, folder and tags appears on hover or focus only when the card cuts something off.
 - Every visible item animates while the window has focus. When it loses focus (even if still visible), all media in the grid and the editor stops on its current frame, with no badge; on focus it continues from that frame. Preview decoding goes on meanwhile; short feedback such as "Copied" still fades.
 - Every visible item animates. Videos play muted on a loop; the grid loops at most their first 10 seconds, at up to 30 fps (copying always copies the whole file).
-- Video tiles look like image tiles (no badge). Unplayable videos show the "?" placeholder; when the library has videos and ffmpeg is not installed, a line under the search box says "Install ffmpeg to play videos". The user will provide a video icon for the placeholder later.
+- Video tiles look like image tiles (no badge). Unplayable videos show the "?" placeholder; when the library has videos and ffmpeg is not installed, a line under the search box says "Install ffmpeg to play videos". A designed video icon comes later (see [future.md](future.md)).
 - Virtualized scrolling is mandatory (frame drops with ~200 rendered GIFs are real, especially on mobile).
 - Missing files show a "missing image" placeholder (see [library.md](library.md#scanning)).
 - No folder sidebar in the MVP.
