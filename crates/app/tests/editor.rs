@@ -56,7 +56,7 @@ fn saving_renames_the_file_and_makes_tags_and_url_usable() {
 
     // Section: right-click opens the editor; name, tags and URL are typed and saved
     open_with_right_click(&mut harness, "wide");
-    retype(&mut harness, "Name", "panorama");
+    retype(&mut harness, "Name", " panorama "); // spaces around the name are trimmed
     retype(&mut harness, "Tags", "Wide, Blue Sky");
     retype(&mut harness, "URL", "https://tenor.com/view/wide");
     harness.get_by_role_and_label(Role::Button, "Save").click();

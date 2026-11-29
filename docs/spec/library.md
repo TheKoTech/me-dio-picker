@@ -11,8 +11,8 @@
 
 | Field | Rule |
 |---|---|
-| Name | The file name without its extension. Unique within its folder, ignoring case and extension (`Cat.gif` and `cat.mp4` clash). Characters that are invalid or problematic on any major OS (Windows, macOS, Linux, Android) are rejected, so the library stays portable. The extension is never edited. |
-| Folder | The subpath relative to the library root. Empty means the root. |
+| Name | The file name without its extension. Unique within its folder, ignoring case and extension (`Cat.gif` and `cat.mp4` clash). Characters that are invalid or problematic on any major OS (Windows, macOS, Linux, Android) are rejected, so the library stays portable. The extension is never edited. Spaces around the typed name are trimmed (` cat ` saves as `cat.gif`). |
+| Folder | The subpath relative to the library root. Empty means the root. Spaces around the typed folder are trimmed. |
 | Tags | Free-form categories, many per item, used for search. Entered comma-separated; saved trimmed, lowercase, without repeats or empty ones, and with spaces inside a tag turned into `_` (`Cat, Happy Dance ,cat,,` → `cat, happy_dance`). |
 | Hosting URL | Optional, one per item (e.g. the Tenor page it came from). Must start with `http://` or `https://`; only `https://` links are downloaded ([editor.md](editor.md#add-dialog)). |
 | Date added | Set on import. |

@@ -47,8 +47,9 @@ pub fn name_error(
 }
 
 /// Why `folder` (a subpath typed by the user) can't hold a new item, if it can't. Empty is the root.
+/// Spaces around the whole input are ignored.
 pub fn folder_error(folder: &str) -> Option<String> {
-    let folder = folder.trim_end_matches('/');
+    let folder = folder.trim().trim_end_matches('/');
     if folder.is_empty() {
         return None;
     }
@@ -63,7 +64,7 @@ pub fn folder_error(folder: &str) -> Option<String> {
 
 /// `folder` as typed, as a library subpath.
 pub fn folder_path(folder: &str) -> PathBuf {
-    PathBuf::from(folder.trim_end_matches('/'))
+    PathBuf::from(folder.trim().trim_end_matches('/'))
 }
 
 /// Rules shared by names and folder segments: portable on every major OS.
@@ -296,9 +297,10 @@ mod tests {
 
     #[test]
     fn folders_must_stay_inside_the_library() {
-        for ok in ["", "memes", "memes/cats/", "Reaction GIFs"] {
+        for ok in ["", "memes", "memes/cats/", "Reaction GIFs", " memes/cats "] {
             assert_eq!(folder_error(ok), None, "{ok:?} rejected");
         }
+        assert_eq!(folder_path(" memes/cats/ "), PathBuf::from("memes/cats"));
         for bad in ["/abs", "a/../b", "..", "a//b", ".hidden", "a/con", "a:b"] {
             assert!(folder_error(bad).is_some(), "{bad:?} accepted");
         }

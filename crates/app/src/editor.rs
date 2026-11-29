@@ -240,13 +240,14 @@ impl Editor {
 
     /// Why the typed name can't be saved, if it can't.
     fn name_error(&self, items: &[Item]) -> Option<&'static str> {
+        let name = self.name.trim();
         match self.target {
-            Target::Existing(i) => (self.name != self.original.name)
-                .then(|| edit::name_error(&self.name, &self.original.folder, items, Some(i)))
+            Target::Existing(i) => (name != self.original.name)
+                .then(|| edit::name_error(name, &self.original.folder, items, Some(i)))
                 .flatten(),
             Target::New(_) => {
                 let folder = edit::folder_path(&self.folder);
-                edit::name_error(&self.name, &folder, items, None)
+                edit::name_error(name, &folder, items, None)
             }
         }
     }
@@ -262,7 +263,7 @@ impl Editor {
     fn edit(&self, items: &[Item]) -> Option<Edit> {
         let name_ok = self.name_error(items).is_none() && self.folder_error().is_none();
         Some(Edit {
-            name: name_ok.then(|| self.name.clone())?,
+            name: name_ok.then(|| self.name.trim().to_owned())?,
             tags: edit::parse_tags(&self.tags),
             url: edit::parse_url(&self.url).ok()?,
         })

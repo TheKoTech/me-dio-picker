@@ -10,6 +10,7 @@
 - feat-009 index, tags and editor: done, awaiting the user's check. Tags and URLs live in `.me-dio-picker/index.json` inside the library and follow files renamed outside the app. Search matches tags strictly. Cards are 160 points wide with name, tags, a border and an Edit button. The editor (right-click, `E` or Edit) renames, edits tags (with suggestions) and the URL, asks before discarding, and deletes after a confirmation. Shift+click copies the URL. Details: DECISIONS.md, "index, tags and the editor".
 - feat-010 adding media: done, awaiting the user's check. Add button and dialog (file picker, From clipboard, URL with Tenor/Discord), Ctrl+V per view (gallery: media imports, text goes to search), new-item editor (folder input, "Discard this new item?"), duplicates open the existing item, `mdp --add [FILE]` and `--import-from-clipboard`, link-prefix search (`https://tenor.com`). Details: DECISIONS.md, "import".
 - feat-011 form message spacing: done. Editor messages (validation errors, the "Folder doesn't exist" note) now sit closer to their own input than to the next row.
+- feat-012 trimmed inputs: done. Spaces around the name and folder are ignored, so ` cat ` saves as `cat.gif`.
 - Verification gate passes: fmt, clippy, test (e2e tests in `crates/app/tests/` with shared helpers in `tests/common/`, core tests in `crates/core/tests/`). Test media: `tests/fixtures/` (regenerate with `make.sh`).
 - Workstation: Arch Linux, Hyprland (Wayland), 16 cores, Radeon RX 9070, 240 Hz; Rust 1.97.1; ffmpeg 9.1 and ImageMagick installed.
 
