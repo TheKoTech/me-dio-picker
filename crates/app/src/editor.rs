@@ -188,9 +188,7 @@ impl Editor {
         let suggestions = self.suggestions(&ctx, tags_id);
         // Keys first, so the text inputs don't see them.
         if self.dialog.is_none() {
-            if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::S)) {
-                return self.save(items, root);
-            }
+            let mut save = ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::S));
             if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
                 // Spec: Esc closes the topmost overlay first.
                 if suggestions.is_empty() {
@@ -200,10 +198,14 @@ impl Editor {
             }
             self.suggestion_keys(&ctx, tags_id, &suggestions);
             // Spec: Enter in an input saves, like a web form (a picked suggestion took it above).
-            if ctx.egui_wants_keyboard_input()
-                && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter))
-            {
-                return self.save(items, root);
+            save |= ctx.egui_wants_keyboard_input()
+                && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));
+            // A blocked save still draws the form: a widget left undrawn loses its focus.
+            if save {
+                let outcome = self.save(items, root);
+                if !matches!(outcome, Outcome::Stay) {
+                    return outcome;
+                }
             }
         }
 

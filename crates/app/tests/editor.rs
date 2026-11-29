@@ -115,15 +115,19 @@ fn enter_in_an_input_saves_unless_an_input_is_invalid() {
     wait_for(&mut harness, "tall");
     open_with_right_click(&mut harness, "wide");
 
-    // Section: a clashing name blocks Enter, and the typed name stays
+    // Section: a clashing name blocks Enter and Ctrl+S; the name and its focus stay
     retype(&mut harness, "Name", "tall");
-    harness.key_press(Key::Enter);
-    settle(&mut harness);
-    assert_eq!(
-        harness.get_by_label("Name").value().as_deref(),
-        Some("tall"),
-        "editor closed or name lost on an invalid Enter"
-    );
+    for (modifiers, key) in [(Modifiers::NONE, Key::Enter), (Modifiers::COMMAND, Key::S)] {
+        harness.key_press_modifiers(modifiers, key);
+        settle(&mut harness);
+        let name = harness.get_by_label("Name");
+        assert_eq!(
+            name.value().as_deref(),
+            Some("tall"),
+            "name lost on {key:?}"
+        );
+        assert!(name.is_focused(), "name input lost focus on {key:?}");
+    }
     assert!(library.join("wide.png").is_file(), "invalid name saved");
 
     // Section: with a valid name, Enter in the URL input saves and returns to the gallery

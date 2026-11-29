@@ -12,7 +12,7 @@
 - feat-011 form message spacing: done. Editor messages (validation errors, the "Folder doesn't exist" note) now sit closer to their own input than to the next row.
 - feat-012 trimmed inputs: done. Spaces around the name and folder are ignored, so ` cat ` saves as `cat.gif`.
 - feat-013 Add dialog focus: done. The URL input is focused when the Add dialog opens, so a link can be typed or pasted at once. Confirmed by the user.
-- feat-014 Enter saves the editor: done. Enter in any editor input saves like Save (blocked while invalid; a picked tag suggestion takes Enter first).
+- feat-014 Enter saves the editor: done. Enter in any editor input saves like Save (blocked while invalid; a picked tag suggestion takes Enter first). A blocked Enter or Ctrl+S changes nothing, focus included.
 - Verification gate passes: fmt, clippy, test (e2e tests in `crates/app/tests/` with shared helpers in `tests/common/`, core tests in `crates/core/tests/`). Test media: `tests/fixtures/` (regenerate with `make.sh`).
 - Workstation: Arch Linux, Hyprland (Wayland), 16 cores, Radeon RX 9070, 240 Hz; Rust 1.97.1; ffmpeg 9.1 and ImageMagick installed.
 
