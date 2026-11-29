@@ -167,7 +167,7 @@
         "feat-008"
       ],
       "status": "done",
-      "evidence": "2026-11-29 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK (e2e tests/copy.rs: l and Shift+j land where Right and Down do, h and Shift+k come back; j in the search box types and keeps focus; checked to fail without the change). Not yet seen by the user."
+      "evidence": "2026-11-29 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK (e2e tests/copy.rs: l and Shift+j land where Right and Down do, h and Shift+k come back; j in the search box types and keeps focus; checked to fail without the change). User confirmed it works 2026-11-29 and closed it."
     },
     {
       "id": "feat-018",
@@ -177,7 +177,7 @@
         "feat-005"
       ],
       "status": "done",
-      "evidence": "2026-11-29 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK, 3 runs (unit anim: clock stands still while unfocused and resumes within 20 ms of where it stopped; e2e tests/gallery.rs: a GIF schedules redraws while focused, none while unfocused, again after refocus; checked to fail without the gallery change). Not yet seen by the user."
+      "evidence": "2026-11-29 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK, 3 runs (unit anim: clock stands still while unfocused and resumes within 20 ms of where it stopped; e2e tests/gallery.rs: a GIF schedules redraws while focused, none while unfocused, again after refocus; checked to fail without the gallery change). User confirmed it works 2026-11-29 and closed it."
     }
   ]
 }
