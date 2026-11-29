@@ -1,7 +1,7 @@
 //! The editor: a full view with one item's media and its name, folder, tags and URL inputs;
 //! save, delete and leave. Edits library items and new ones being added. Spec: docs/spec/editor.md.
 
-use crate::anim::Anim;
+use crate::anim::{Anim, Clock};
 use crate::{pixel, theme};
 use eframe::egui::{self, Align2, Id, Key, Modifiers, Rect, Sense, TextEdit, pos2, vec2};
 use mdp_core::edit::{self, Edit};
@@ -11,7 +11,7 @@ use mdp_core::preview::Previews;
 use mdp_core::search;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::time::{Instant, SystemTime};
+use std::time::SystemTime;
 
 /// Room below the media for the inputs, messages and buttons.
 const FORM_HEIGHT: f32 = 170.0;
@@ -83,7 +83,7 @@ struct Media {
     wanted: Option<(usize, [u32; 2])>,
     anim: Option<Anim>,
     failed: bool,
-    clock: Instant,
+    clock: Clock,
 }
 
 impl Editor {
@@ -165,7 +165,7 @@ impl Editor {
                 wanted: None,
                 anim: None,
                 failed: false,
-                clock: Instant::now(),
+                clock: Clock::new(),
             },
         }
     }
@@ -630,10 +630,11 @@ impl Media {
         let Some(anim) = &self.anim else {
             return pixel::stepped_frame(p, rect, 3.0, theme::DIM); // decoding
         };
-        let (texture, until_next) = anim.frame_at(self.clock.elapsed());
+        let (now, playing) = self.clock.tick(ui.input(|i| i.focused));
+        let (texture, until_next) = anim.frame_at(now);
         let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
         p.image(texture.id(), rect, uv, egui::Color32::WHITE);
-        if let Some(after) = until_next {
+        if let Some(after) = until_next.filter(|_| playing) {
             ui.ctx().request_repaint_after(after);
         }
     }

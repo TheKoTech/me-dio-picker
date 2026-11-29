@@ -89,3 +89,9 @@ Agent-made technical and architectural choices; the user may override any of the
 - **Choice:** `gallery::columns` turns the grid width into a column count (140-point minimum) and a whole-point width; card heights, media rects and arrow-key columns follow that width. A card keeps its preview through resizes: new sizes are requested only after the width has held still for 300 ms (`SETTLE`), the old texture is drawn stretched until the new one arrives, and results carry their requested size (`preview::Loaded::size`) so a late result from an older request is ignored. On a resize, the focused card (if in view) or else the topmost card in view is put back at the same offset from the view's top.
 - **Why:** previews are decoded at the shown size; decoding on every frame of a window drag would flood the workers and the disk cache.
 - **Rejected:** a fixed set of preview sizes (blurry at most widths); scaling the fixed 160-point layout (text would scale too, against the spec).
+
+## Media stops while the window is unfocused
+
+- **Choice:** the grid and the editor each play media from one `anim::Clock`, which stands still while egui reports the window unfocused (`InputState::focused`) and continues from the same time on focus. While it stands still, no animation redraws are scheduled, so an unfocused window is idle.
+- **Why:** every item derives its frame from the shared clock, so stopping the clock pauses everything in place with no per-item state; showing the first frame instead would cost the same and save nothing (all frames stay on the GPU either way; freeing them would mean reloading on every refocus).
+- **Rejected:** first frame while unfocused (user preferred pausing in place, same cost); freeing frame textures while unfocused (reload hitch on refocus).

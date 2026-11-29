@@ -194,3 +194,40 @@ fn a_resize_keeps_the_focused_card_else_the_top_card_in_place() {
     let after = harness.get_by_role_and_label(Role::Button, &name).rect();
     assert_eq!(after.min.y, before.min.y, "top card {name} moved");
 }
+
+/// Focus or unfocus the window, as eframe reports it: the window state and the event.
+fn focus(harness: &mut egui_kittest::Harness<mdp::App>, focused: bool) {
+    harness.input_mut().focused = focused;
+    harness.event(eframe::egui::Event::WindowFocused(focused));
+}
+
+#[test]
+fn media_stops_redrawing_while_the_window_is_unfocused() {
+    let tmp = tempfile::tempdir().unwrap();
+    let library = tmp.path().join("library");
+    place("tall.gif", &library.join("tall.gif")); // 2 frames, 0.2 s each
+    let mut harness = start(library, FakeClipboard::default());
+    wait_for(&mut harness, "tall");
+    settle(&mut harness);
+
+    // Section: focused, the GIF schedules its next frame
+    harness.step();
+    assert!(harness.ctx.has_requested_repaint(), "GIF not animating");
+
+    // Section: unfocused, nothing is scheduled
+    // Once one-off redraws are over (the startup resize settling, egui's input follow-ups).
+    focus(&mut harness, false);
+    std::thread::sleep(std::time::Duration::from_millis(400));
+    for _ in 0..3 {
+        harness.step();
+    }
+    assert!(
+        !harness.ctx.has_requested_repaint(),
+        "redraws scheduled while unfocused"
+    );
+
+    // Section: focus back, it animates again
+    focus(&mut harness, true);
+    harness.step();
+    assert!(harness.ctx.has_requested_repaint(), "GIF did not resume");
+}

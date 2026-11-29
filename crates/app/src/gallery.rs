@@ -6,7 +6,7 @@
 //! Only cards near the viewport hold textures; the rest cost one rect in the layout.
 //! The grid is one Tab stop: only the current card is focusable, arrows move between cards.
 
-use crate::anim::Anim;
+use crate::anim::{Anim, Clock};
 use crate::{pixel, theme};
 use eframe::egui::{self, Align2, Color32, Key, Pos2, Rect, Sense, pos2, text::LayoutJob, vec2};
 use mdp_core::clipboard::Clipboard;
@@ -79,7 +79,7 @@ pub struct Gallery {
     previews: Previews,
     ctx: egui::Context,
     cache_dir: Option<PathBuf>,
-    clock: Instant,
+    clock: Clock,
     /// The grid's Tab stop (a grid position): the last focused or clicked card.
     current: Option<usize>,
     /// Arrow keys picked a new current card; focus it once it is drawn.
@@ -114,7 +114,7 @@ impl Gallery {
             previews: previews(ctx, cache_dir.clone()),
             ctx: ctx.clone(),
             cache_dir,
-            clock: Instant::now(),
+            clock: Clock::new(),
             current: None,
             focus_pending: false,
             line: None,
@@ -273,12 +273,12 @@ impl Gallery {
             }
             self.request(&visible, ui.ctx().pixels_per_point(), settling.is_none());
 
-            let now = self.clock.elapsed();
+            let (now, playing) = self.clock.tick(ui.input(|i| i.focused));
             let mut next_change = Duration::MAX;
             let tab_stop = self.current.or(visible.first().copied());
             for &p in &visible {
                 let r = self.layout[p].translate(origin.to_vec2());
-                let card = self.card(ui, p, r, now, tab_stop == Some(p));
+                let card = self.card(ui, p, r, (now, playing), tab_stop == Some(p));
                 if self.current == Some(p) {
                     self.current_focused = card.response.has_focus();
                 }
@@ -493,7 +493,15 @@ impl Gallery {
     }
 
     /// Draw the card at grid position `p` in rect `r`.
-    fn card(&self, ui: &mut egui::Ui, p: usize, r: Rect, now: Duration, tab_stop: bool) -> Card {
+    /// `clock` is the play time and whether it runs (see [`Clock::tick`]).
+    fn card(
+        &self,
+        ui: &mut egui::Ui,
+        p: usize,
+        r: Rect,
+        (now, playing): (Duration, bool),
+        tab_stop: bool,
+    ) -> Card {
         let i = self.shown[p];
         let item = &self.items[i];
         let label = &self.labels[i];
@@ -532,6 +540,7 @@ impl Gallery {
             }
             Some(State::Ready(anim) | State::Pending(Some(anim))) => {
                 let (texture, until_next) = anim.frame_at(now);
+                let until_next = until_next.filter(|_| playing); // stopped: no repaints
                 let uv = Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0));
                 painter.image(texture.id(), image, uv, Color32::WHITE);
                 until_next
