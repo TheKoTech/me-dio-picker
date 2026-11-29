@@ -130,8 +130,25 @@ fn enter_in_an_input_saves_unless_an_input_is_invalid() {
     }
     assert!(library.join("wide.png").is_file(), "invalid name saved");
 
-    // Section: with a valid name, Enter in the URL input saves and returns to the gallery
+    // Section: Enter on a focused button presses it instead of saving
     retype(&mut harness, "Name", "panorama");
+    harness
+        .get_by_role_and_label(Role::Button, "Delete")
+        .focus();
+    settle(&mut harness);
+    harness.key_press(Key::Enter);
+    settle(&mut harness);
+    assert!(
+        harness.query_by_label("Delete wide permanently?").is_some(),
+        "Enter on Delete did not press it"
+    );
+    assert!(library.join("wide.png").is_file(), "Enter on Delete saved");
+    harness
+        .get_by_role_and_label(Role::Button, "Cancel")
+        .click();
+    settle(&mut harness);
+
+    // Section: with a valid name, Enter in the URL input saves and returns to the gallery
     retype(&mut harness, "URL", "https://tenor.com/view/wide");
     harness.key_press(Key::Enter);
     settle(&mut harness);

@@ -11,7 +11,7 @@ Decided as "later", not open questions. Move an item into the relevant spec file
 - **Folder paths in search** (e.g. `memes/cat`): worked out together with proper multi-folder support.
 - **Trash** for deletes: a managed trash subfolder or the system trash (undecided).
 - **Live folder watching** while the app is open.
-- More URL hosts: Giphy, Imgur and others.
+- More URL hosts: Giphy, Imgur (answers 403 to plain downloads today), Klipy (timed out in the user's test) and others.
 - Bulk editing; richer editor.
 - Wider format support.
 - Backup, export and sync (out of scope for now; copying the library folder works).

@@ -12,7 +12,7 @@
 - feat-011 form message spacing: done. Editor messages (validation errors, the "Folder doesn't exist" note) now sit closer to their own input than to the next row.
 - feat-012 trimmed inputs: done. Spaces around the name and folder are ignored, so ` cat ` saves as `cat.gif`.
 - feat-013 Add dialog focus: done. The URL input is focused when the Add dialog opens, so a link can be typed or pasted at once. Confirmed by the user.
-- feat-014 Enter saves the editor: done. Enter in any editor input saves like Save (blocked while invalid; a picked tag suggestion takes Enter first). A blocked Enter or Ctrl+S changes nothing, focus included.
+- feat-014 Enter saves the editor: done. Enter in any editor input saves like Save (blocked while invalid; a picked tag suggestion takes Enter first). A blocked Enter or Ctrl+S changes nothing, focus included. Enter on a focused button presses the button.
 - feat-015 dialog flicker: done. Dialogs sit on whole points (`pixel::modal`), so odd window sizes no longer make them flicker.
 - feat-016 grid fills the window: done. Columns of at least 140 points widen to fill the row; previews are redone 300 ms after a resize stops; the focused or top card keeps its place. Confirmed by the user.
 - feat-017 hjkl: done. h j k l move in the grid like the arrows. Confirmed by the user.
@@ -22,4 +22,4 @@
 
 ## Next step
 
-Ask the user to try feat-010 for real, since tests can't cover the network, the system file picker or the real clipboard: a Tenor link, a Discord link, a direct GIF link, "Copy image" from a browser, a file copied in the file manager, `mdp --add` with its window-manager bind, and Ctrl+C/Ctrl+V in text inputs (eframe's own shortcuts are off). Also ask for a look at the editor's message spacing (feat-011: type `.cat` as a name). And try Enter in the editor's inputs (feat-014) and resize the window with a dialog open (feat-015). Still open from earlier: the video check (feat-006), pencil and video placeholder icons, and the scroll position after the editor. Packaging is in the backlog (docs/spec/future.md) until the user asks for it.
+feat-010 confirmed by the user (Imgur 403 and Klipy timeouts are host behaviour). Also ask for a look at the editor's message spacing (feat-011: type `.cat` as a name). And try Enter in the editor's inputs (feat-014) and resize the window with a dialog open (feat-015). Still open from earlier: the video check (feat-006), pencil and video placeholder icons, and the scroll position after the editor. Packaging is in the backlog (docs/spec/future.md) until the user asks for it.

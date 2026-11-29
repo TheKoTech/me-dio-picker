@@ -198,7 +198,7 @@ impl Editor {
             }
             self.suggestion_keys(&ctx, tags_id, &suggestions);
             // Spec: Enter in an input saves, like a web form (a picked suggestion took it above).
-            save |= ctx.egui_wants_keyboard_input()
+            save |= ctx.text_edit_focused() // not a button: Enter presses those
                 && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));
             // A blocked save still draws the form: a widget left undrawn loses its focus.
             if save {
