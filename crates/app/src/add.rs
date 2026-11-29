@@ -110,11 +110,7 @@ impl AddDialog {
             ui.label("Add media");
             ui.add_space(8.0);
             pixel::row(ui, |ui| {
-                let pick = pixel::button(ui, "Choose file…", !busy);
-                if std::mem::take(&mut self.focus_first) {
-                    pick.request_focus();
-                }
-                if pick.clicked() {
+                if pixel::button(ui, "Choose file…", !busy).clicked() {
                     action = Some(Action::Start(Job::Pick));
                 }
                 ui.add_space(4.0);
@@ -133,6 +129,9 @@ impl AddDialog {
                     .add_enabled_ui(!busy, |ui| pixel::input(ui, edit, width))
                     .inner
                     .accessible_name("URL");
+                if std::mem::take(&mut self.focus_first) {
+                    input.request_focus();
+                }
                 ui.add_space(4.0);
                 let enter = input.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                 let ready = !busy && !self.url.trim().is_empty();

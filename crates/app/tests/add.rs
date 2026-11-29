@@ -220,7 +220,10 @@ fn the_add_dialog_refuses_plain_http_and_keeps_the_link() {
         harness.query_by_label("Add media").is_some(),
         "no Add dialog"
     );
-    harness.get_by_label("URL").focus();
+    assert!(
+        harness.get_by_label("URL").is_focused(),
+        "URL input not focused on open"
+    );
     harness
         .get_by_label("URL")
         .type_text("http://example.com/cat.gif");

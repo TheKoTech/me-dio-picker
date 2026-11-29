@@ -118,6 +118,16 @@
       ],
       "status": "done",
       "evidence": "2026-11-29 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK (e2e save test now types \" panorama \" and expects panorama.png, checked to fail without the editor change; core unit test: \" memes/cats \" is a valid folder and \" memes/cats/ \" becomes memes/cats). Not yet seen by the user."
+    },
+    {
+      "id": "feat-013",
+      "name": "Add dialog focuses the URL input",
+      "description": "The URL input takes focus when the Add dialog opens (was: Choose file…); docs/spec/editor.md#add-dialog",
+      "dependencies": [
+        "feat-010"
+      ],
+      "status": "done",
+      "evidence": "2026-11-29 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK (e2e tests/add.rs: the http test now asserts the URL input is focused on open instead of focusing it; checked to fail without the change). Not yet seen by the user."
     }
   ]
 }
