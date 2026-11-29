@@ -1,7 +1,83 @@
-//! Pixel-art drawing helpers (ported from `spikes/egui-pixel`). All sizes are in points,
-//! which the theme's 2x zoom maps to 2x2 screen pixels (unit rule in `theme.rs`).
+//! Pixel-art drawing helpers and small widgets (ported from `spikes/egui-pixel`). All sizes are
+//! in points, which the theme's 2x zoom maps to 2x2 screen pixels (unit rule in `theme.rs`).
 
-use eframe::egui::{Color32, Painter, Rect, pos2, vec2};
+use crate::theme;
+use eframe::egui::{
+    self, Color32, ImageSource, Painter, Rect, Response, Sense, TextEdit, Ui, pos2, vec2,
+};
+
+/// Height of inputs and buttons.
+pub const ROW: f32 = 19.0;
+
+pub fn tag_icon() -> ImageSource<'static> {
+    egui::include_image!("../assets/icons/tag.svg")
+}
+
+pub fn folder_icon() -> ImageSource<'static> {
+    egui::include_image!("../assets/icons/folder.svg")
+}
+
+/// Draw an icon (white SVG, see assets/icons) in `color`.
+pub fn icon(ui: &Ui, source: ImageSource<'static>, rect: Rect, color: Color32) {
+    egui::Image::new(source).tint(color).paint_at(ui, rect);
+}
+
+/// Single-line text input inside a stepped frame, `width` points wide, at the cursor.
+pub fn input(ui: &mut Ui, edit: TextEdit, width: f32) -> Response {
+    let frame = Rect::from_min_size(ui.cursor().min.round(), vec2(width.floor(), ROW));
+    let color = if ui.is_enabled() {
+        theme::ACCENT
+    } else {
+        theme::DIM
+    };
+    stepped_frame(ui.painter(), frame, 3.0, color);
+    let inner = Rect::from_min_size(frame.min + vec2(6.0, 4.0), vec2(frame.width() - 12.0, 11.0));
+    let resp = ui.put(
+        inner,
+        edit.frame(egui::Frame::NONE).desired_width(inner.width()),
+    );
+    ui.advance_cursor_after_rect(frame);
+    resp
+}
+
+/// Text button in a stepped frame; inverted on hover and focus, dim when disabled.
+pub fn button(ui: &mut Ui, text: &str, enabled: bool) -> Response {
+    let width = ui
+        .painter()
+        .layout_no_wrap(text.into(), theme::font(), theme::ACCENT)
+        .size()
+        .x
+        .round();
+    let sense = if enabled {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let (rect, resp) = ui.allocate_exact_size(vec2(width + 12.0, ROW), sense);
+    let rect = rect.round();
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, text));
+    let p = ui.painter();
+    let hot = enabled && (resp.hovered() || resp.has_focus());
+    let color = if enabled { theme::ACCENT } else { theme::DIM };
+    if hot {
+        stepped_fill(p, rect, 3.0, theme::ACCENT);
+    } else {
+        stepped_fill(p, rect, 3.0, theme::BG);
+        stepped_frame(p, rect, 3.0, color);
+    }
+    let text_color = if hot { theme::BG } else { color };
+    p.text(
+        rect.min + vec2(6.0, 4.0),
+        egui::Align2::LEFT_TOP,
+        text,
+        theme::font(),
+        text_color,
+    );
+    if resp.has_focus() {
+        brackets(p, rect, 4.0, theme::ACCENT);
+    }
+    resp
+}
 
 fn px(p: &Painter, x: f32, y: f32, w: f32, h: f32, c: Color32) {
     p.rect_filled(Rect::from_min_size(pos2(x, y), vec2(w, h)), 0.0, c);

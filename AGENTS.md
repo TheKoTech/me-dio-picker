@@ -41,7 +41,7 @@ Run through `workstation.exec` from the repository root, in this order, and fix 
 ## Layout
 
 - `crates/core` (`mdp-core`): UI-free logic: library folder, index, search, media pipeline.
-- `crates/app` (`mdp`): the egui app and the `mdp` binary; `src/theme.rs` holds the pixel theme and its unit rule.
+- `crates/app` (`mdp`): the egui app and the `mdp` binary; `src/theme.rs` holds the pixel theme and its unit rule; `assets/` holds the font and the user's icons (white SVGs, tinted when drawn).
 - `tests/fixtures/`: shared test media and the script that generates it.
 - `spikes/`: throwaway experiments, kept for reference and benchmarks.
 

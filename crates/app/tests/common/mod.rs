@@ -21,19 +21,31 @@ pub fn place(src: &str, dest: &Path) {
     std::fs::copy(fixture(src), dest).unwrap();
 }
 
-/// Records copied files instead of touching the real clipboard. Clones share the record.
+/// Records copied files and text instead of touching the real clipboard. Clones share the record.
 #[derive(Clone, Default)]
-pub struct FakeClipboard(Arc<Mutex<Vec<PathBuf>>>);
+pub struct FakeClipboard {
+    files: Arc<Mutex<Vec<PathBuf>>>,
+    texts: Arc<Mutex<Vec<String>>>,
+}
 
 impl FakeClipboard {
     pub fn copied(&self) -> Vec<PathBuf> {
-        self.0.lock().unwrap().clone()
+        self.files.lock().unwrap().clone()
+    }
+
+    pub fn copied_texts(&self) -> Vec<String> {
+        self.texts.lock().unwrap().clone()
     }
 }
 
 impl Clipboard for FakeClipboard {
     fn copy_file(&mut self, path: &Path) -> Result<(), String> {
-        self.0.lock().unwrap().push(path.to_path_buf());
+        self.files.lock().unwrap().push(path.to_path_buf());
+        Ok(())
+    }
+
+    fn copy_text(&mut self, text: &str) -> Result<(), String> {
+        self.texts.lock().unwrap().push(text.to_owned());
         Ok(())
     }
 }

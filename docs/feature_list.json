@@ -77,6 +77,17 @@
       ],
       "status": "done",
       "evidence": "2026-11-28 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK (new e2e tests/copy.rs: click copies, Shift+click without URL, Tab into grid, Enter copies, each arrow press moves one step on a 30-tile grid, Shift+Tab back; checked to fail without the cascade fix). Fix 2026-11-28: user reported Right/Down skipping to the last column/row (focus moved within one frame and the same key press was handled again). User confirmed copying works. Follow-ups 2026-11-28: sideways moves follow a remembered line through the tile centre (unit tests for the user's example grids); flaky e2e fixed (full suite 20/20). User confirmed the feature complete."
+    },
+    {
+      "id": "feat-009",
+      "name": "Index, tags and editor",
+      "description": "Index in the library folder (tags, URL, rename detection by content, missing items); strict tag search; redesigned cards (name, tags, border, Edit button); editor view with rename, tags with suggestions, URL, save, unsaved-changes question, delete (docs/spec/editor.md, gallery.md, library.md)",
+      "dependencies": [
+        "feat-007",
+        "feat-008"
+      ],
+      "status": "done",
+      "evidence": "2026-11-29 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK, 35 tests, 6 runs without a failure (core: index save/rename-outside-app/missing/delete, name/tag/URL rules, strict tag search and suggestions; e2e tests/editor.rs: save renames and keeps the search text, URL copy, underscore tag search, unsaved-changes question, delete with Cancel focused, suggestions with a typo, missing file card). Cancel-focus and focus-after-save tests checked to fail without their code. Not yet seen by the user."
     }
   ]
 }

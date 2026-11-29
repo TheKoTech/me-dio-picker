@@ -1,9 +1,11 @@
 //! The library: one self-contained folder holding the media, its subfolders and the index.
 //! Spec: docs/spec/library.md.
 
+use crate::index::{self, Index};
 use crate::media;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 /// Folder name inside the user's pictures directory.
 const DEFAULT_DIR_NAME: &str = "Me Dio Gallery";
@@ -29,17 +31,115 @@ pub struct Item {
     pub folder: PathBuf,
     /// Stands in for "date added" until the index exists.
     pub modified: SystemTime,
-    /// Pixel size; `None` when it can't be read (broken files).
+    /// Pixel size; `None` when it can't be read (broken or missing files).
     pub size: Option<[u32; 2]>,
+    /// Lowercase, no spaces (see [`crate::edit::parse_tags`]).
+    pub tags: Vec<String>,
+    /// Hosting URL.
+    pub url: Option<String>,
+    /// Indexed, but its file is gone (spec: kept with a "missing image" placeholder).
+    pub missing: bool,
 }
 
-/// Create the library folder if needed (spec: created silently on startup), then scan it.
+/// Create the library folder if needed (spec: created silently on startup), scan it and add
+/// what the index knows: tags and URLs, and indexed items whose file is gone (newest first).
 pub fn open(root: &Path) -> std::io::Result<Vec<Item>> {
     std::fs::create_dir_all(root)?;
-    Ok(scan(root))
+    let mut index = index::load(root)?;
+    let mut items = scan(root);
+    if attach(root, &mut index, &mut items) {
+        index::save(root, &index)?;
+    }
+    sort_newest_first(&mut items);
+    Ok(items)
 }
 
-/// Every supported media file under `root`, recursively, newest first.
+/// Give `items` their tags and URL from `index`. An entry whose path has no file follows a file
+/// with the same content elsewhere (renamed or moved outside the app); the remaining ones are
+/// added as missing items. Returns whether any entry moved, so the index needs saving.
+fn attach(root: &Path, index: &mut Index, items: &mut Vec<Item>) -> bool {
+    let at: HashMap<String, usize> = items
+        .iter()
+        .enumerate()
+        .map(|(i, item)| (index::relative(root, &item.path), i))
+        .collect();
+    let mut item_of: Vec<Option<usize>> = index
+        .entries
+        .iter()
+        .map(|e| at.get(&e.path).copied())
+        .collect();
+    let mut moved = false;
+    let orphans: Vec<usize> = (0..item_of.len())
+        .filter(|&e| item_of[e].is_none())
+        .collect();
+    if !orphans.is_empty() {
+        let claimed: HashSet<usize> = item_of.iter().flatten().copied().collect();
+        let lens: HashSet<u64> = orphans.iter().map(|&e| index.entries[e].len).collect();
+        for (i, item) in items.iter().enumerate() {
+            if claimed.contains(&i) {
+                continue;
+            }
+            // Only files with an orphan's length are worth hashing.
+            let Some(len) = std::fs::metadata(&item.path).ok().map(|m| m.len()) else {
+                continue;
+            };
+            if !lens.contains(&len) {
+                continue;
+            }
+            let Ok(hash) = index::hash(&item.path) else {
+                continue;
+            };
+            let found = orphans.iter().copied().find(|&e| {
+                item_of[e].is_none() && index.entries[e].len == len && index.entries[e].hash == hash
+            });
+            if let Some(e) = found {
+                index.entries[e].path = index::relative(root, &item.path);
+                item_of[e] = Some(i);
+                moved = true;
+            }
+        }
+    }
+    for (entry, i) in index.entries.iter().zip(item_of) {
+        match i {
+            Some(i) => {
+                items[i].tags = entry.tags.clone();
+                items[i].url = entry.url.clone();
+            }
+            None => {
+                let path = root.join(&entry.path);
+                let folder = Path::new(&entry.path).parent().unwrap_or(Path::new(""));
+                items.push(Item {
+                    name: stem(&path),
+                    folder: folder.to_path_buf(),
+                    modified: SystemTime::UNIX_EPOCH + Duration::from_secs(entry.modified),
+                    size: None,
+                    tags: entry.tags.clone(),
+                    url: entry.url.clone(),
+                    missing: true,
+                    path,
+                });
+            }
+        }
+    }
+    moved
+}
+
+fn stem(path: &Path) -> String {
+    path.file_stem()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into()
+}
+
+fn sort_newest_first(items: &mut [Item]) {
+    items.sort_by(|a, b| {
+        b.modified
+            .cmp(&a.modified)
+            .then_with(|| a.path.cmp(&b.path))
+    });
+}
+
+/// Every supported media file under `root`, recursively, newest first, without index data.
 /// Hidden entries (`.name`) are skipped: the app keeps its own data in one (docs/DECISIONS.md).
 pub fn scan(root: &Path) -> Vec<Item> {
     let mut items = Vec::new();
@@ -61,22 +161,17 @@ pub fn scan(root: &Path) -> Vec<Item> {
                 continue;
             }
             items.push(Item {
-                name: path
-                    .file_stem()
-                    .unwrap_or_default()
-                    .to_string_lossy()
-                    .into(),
+                name: stem(&path),
                 folder: dir.strip_prefix(root).unwrap_or(&dir).to_path_buf(),
                 modified: meta.modified().unwrap_or(SystemTime::UNIX_EPOCH),
                 size: media::dimensions(&path),
+                tags: Vec::new(),
+                url: None,
+                missing: false,
                 path,
             });
         }
     }
-    items.sort_by(|a, b| {
-        b.modified
-            .cmp(&a.modified)
-            .then_with(|| a.path.cmp(&b.path))
-    });
+    sort_newest_first(&mut items);
     items
 }

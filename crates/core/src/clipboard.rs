@@ -8,6 +8,8 @@ pub trait Clipboard {
     /// Put a file on the clipboard the way file managers do, so pasting it keeps the original
     /// file (animation included) instead of a still image.
     fn copy_file(&mut self, path: &Path) -> Result<(), String>;
+    /// Put text on the clipboard (hosting URLs).
+    fn copy_text(&mut self, text: &str) -> Result<(), String>;
 }
 
 /// The OS clipboard. On Wayland the copied data lives as long as the app does.
@@ -32,5 +34,10 @@ impl Clipboard for System {
             .set()
             .file_list(&[path])
             .map_err(|e| e.to_string())
+    }
+
+    fn copy_text(&mut self, text: &str) -> Result<(), String> {
+        let clipboard = self.0.as_mut().map_err(|e| e.clone())?;
+        clipboard.set_text(text).map_err(|e| e.to_string())
     }
 }

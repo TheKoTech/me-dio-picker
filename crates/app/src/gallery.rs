@@ -1,15 +1,14 @@
-//! Gallery grid: virtualized masonry of animated previews, filtered by the search query,
-//! with copy actions and keyboard focus. Spec: docs/spec/gallery.md (layout, search, actions, keyboard).
+//! Gallery grid: virtualized masonry of animated media cards, filtered by the search query,
+//! with copy actions, keyboard focus and the way into the editor. Spec: docs/spec/gallery.md
+//! (layout, search, actions, keyboard).
 //! Grid positions (layout, focus) index `shown`; previews, labels and flashes use item indices,
 //! so they survive a new query.
-//! Only tiles near the viewport hold textures; the rest cost one rect in the layout.
-//! The grid is one Tab stop: only the current tile is focusable, arrows move between tiles.
+//! Only cards near the viewport hold textures; the rest cost one rect in the layout.
+//! The grid is one Tab stop: only the current card is focusable, arrows move between cards.
 
+use crate::anim::Anim;
 use crate::{pixel, theme};
-use eframe::egui::{
-    self, Align2, Color32, ColorImage, Key, Pos2, Rect, Sense, TextureHandle, TextureOptions, pos2,
-    vec2,
-};
+use eframe::egui::{self, Align2, Color32, Key, Pos2, Rect, Sense, pos2, text::LayoutJob, vec2};
 use mdp_core::clipboard::Clipboard;
 use mdp_core::library::Item;
 use mdp_core::media;
@@ -17,24 +16,24 @@ use mdp_core::preview::Previews;
 use mdp_core::search;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-/// Column width in points.
-const COL: f32 = 64.0;
+/// Card (column) width in points.
+const COL: f32 = 160.0;
 const GAP: f32 = 6.0;
-/// Room around tiles for the hover halo, which draws 4 points outside the tile.
-const PAD: f32 = 4.0;
+/// Space between a card's border and its content.
+const INSET: f32 = 4.0;
+/// Media width inside a card.
+const IMAGE: f32 = COL - 2.0 * INSET;
+/// One line of text.
+const TEXT: f32 = 11.0;
 /// Decoded previews uploaded per frame, so a burst of results can't stall a frame.
 const UPLOADS_PER_FRAME: usize = 6;
-/// How long "Copied" (or an error) stays on a tile.
+/// How long "Copied" (or an error) stays on a card.
 const FLASH: Duration = Duration::from_millis(1000);
 
-struct Anim {
-    frames: Vec<(TextureHandle, Duration)>,
-    total: Duration,
-}
-
-/// Feedback shown on a tile after an action.
+/// Feedback shown on a card after an action.
 struct Flash {
     item: usize,
     text: &'static str,
@@ -51,22 +50,26 @@ pub struct Gallery {
     items: Vec<Item>,
     /// Tooltip and accessible name per item.
     labels: Vec<String>,
-    /// File name with extension per item: what the search matches.
+    /// Another item has the same name, so the card shows the folder too.
+    repeated: Vec<bool>,
+    /// File name with extension per item: what the search matches, with the tags.
     file_names: Vec<String>,
     /// The query `shown` was filtered with.
     query: String,
     /// Items matching `query`, best match first; one grid position each.
     shown: Vec<usize>,
-    /// Tile rect per grid position, relative to the grid's top-left corner.
+    /// Card rect per grid position, relative to the grid's top-left corner.
     layout: Vec<Rect>,
     layout_width: Option<f32>,
     content_height: f32,
     slots: HashMap<usize, Slot>,
     previews: Previews,
+    ctx: egui::Context,
+    cache_dir: Option<PathBuf>,
     clock: Instant,
-    /// The grid's Tab stop (a grid position): the last focused or clicked tile.
+    /// The grid's Tab stop (a grid position): the last focused or clicked card.
     current: Option<usize>,
-    /// Arrow keys picked a new current tile; focus it once it is drawn.
+    /// Arrow keys picked a new current card; focus it once it is drawn.
     focus_pending: bool,
     /// Remembered horizontal line for left/right moves (see [`step`]).
     line: Option<Line>,
@@ -77,37 +80,29 @@ pub struct Gallery {
 
 impl Gallery {
     pub fn new(ctx: &egui::Context, items: Vec<Item>, cache_dir: Option<PathBuf>) -> Self {
-        let ctx = ctx.clone();
-        Self {
-            labels: labels(&items),
-            file_names: items
-                .iter()
-                .map(|item| {
-                    item.path
-                        .file_name()
-                        .unwrap_or_default()
-                        .to_string_lossy()
-                        .into()
-                })
-                .collect(),
+        let mut gallery = Self {
+            labels: Vec::new(),
+            repeated: Vec::new(),
+            file_names: Vec::new(),
             query: String::new(),
             shown: (0..items.len()).collect(),
-            needs_ffmpeg: items
-                .iter()
-                .any(|item| media::kind(&item.path) == Some(media::Kind::Video))
-                && !media::ffmpeg_available(),
+            needs_ffmpeg: false,
             items,
             layout: Vec::new(),
             layout_width: None,
             content_height: 0.0,
             slots: HashMap::new(),
-            previews: Previews::new(cache_dir, move || ctx.request_repaint()),
+            previews: previews(ctx, cache_dir.clone()),
+            ctx: ctx.clone(),
+            cache_dir,
             clock: Instant::now(),
             current: None,
             focus_pending: false,
             line: None,
             flash: None,
-        }
+        };
+        gallery.derive();
+        gallery
     }
 
     pub fn is_empty(&self) -> bool {
@@ -118,19 +113,78 @@ impl Gallery {
         self.needs_ffmpeg
     }
 
-    pub fn show(&mut self, ui: &mut egui::Ui, query: &str, clipboard: &mut dyn Clipboard) {
+    pub fn items(&self) -> &[Item] {
+        &self.items
+    }
+
+    /// Replace item `i` after an edit, keeping the query and scroll position.
+    pub fn update(&mut self, i: usize, item: Item) {
+        self.items[i] = item;
+        self.slots.remove(&i);
+        self.derive();
+        self.refilter();
+    }
+
+    /// Drop item `i` after a delete, keeping the query and scroll position.
+    pub fn remove(&mut self, i: usize) {
+        self.items.remove(i);
+        // Item indices shifted: start previews afresh so no result lands on the wrong card.
+        self.slots.clear();
+        self.previews = previews(&self.ctx, self.cache_dir.clone());
+        self.flash = None;
+        self.derive();
+        self.refilter();
+    }
+
+    /// Make item `i` the grid's Tab stop and focus it, if the query shows it.
+    pub fn focus_item(&mut self, i: usize) {
+        if let Some(p) = self.shown.iter().position(|&s| s == i) {
+            self.current = Some(p);
+            self.focus_pending = true;
+        }
+    }
+
+    /// Recompute everything that follows from `items`.
+    fn derive(&mut self) {
+        let items = &self.items;
+        self.repeated = repeated(items);
+        self.labels = labels(items, &self.repeated);
+        self.file_names = items
+            .iter()
+            .map(|item| {
+                item.path
+                    .file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into()
+            })
+            .collect();
+        self.needs_ffmpeg = items
+            .iter()
+            .any(|item| media::kind(&item.path) == Some(media::Kind::Video))
+            && !media::ffmpeg_available();
+    }
+
+    /// Draw the grid. Returns the item whose editor was asked for.
+    pub fn show(
+        &mut self,
+        ui: &mut egui::Ui,
+        query: &str,
+        clipboard: &mut dyn Clipboard,
+    ) -> Option<usize> {
         let new_query = self.query != query;
         if new_query {
-            self.filter(query);
+            self.query = query.to_owned();
+            self.refilter();
         }
         if self.shown.is_empty() {
             if !self.items.is_empty() {
                 ui.colored_label(theme::DIM, "No matches");
             }
-            return;
+            return None;
         }
         self.upload(ui.ctx());
-        let width = (ui.available_width() - 2.0 * PAD).floor();
+        let width = ui.available_width().floor();
         if self.layout_width != Some(width) {
             self.relayout(width);
         }
@@ -138,9 +192,10 @@ impl Gallery {
         if new_query {
             area = area.vertical_scroll_offset(0.0);
         }
+        let mut edit = None;
         area.show_viewport(ui, |ui, viewport| {
-            ui.set_height(self.content_height + 2.0 * PAD);
-            let origin = ui.min_rect().min.round() + vec2(PAD, PAD);
+            ui.set_height(self.content_height);
+            let origin = ui.min_rect().min.round();
             // Preload half a screen above and below.
             let margin = viewport.height() * 0.5;
             let mut visible: Vec<usize> = (0..self.layout.len())
@@ -149,7 +204,7 @@ impl Gallery {
                     r.max.y >= viewport.min.y - margin && r.min.y <= viewport.max.y + margin
                 })
                 .collect();
-            // The current tile is always drawn, so it keeps focus while scrolled away.
+            // The current card is always drawn, so it keeps focus while scrolled away.
             if let Some(c) = self.current.filter(|c| !visible.contains(c)) {
                 visible.push(c);
             }
@@ -158,59 +213,69 @@ impl Gallery {
             let now = self.clock.elapsed();
             let mut next_change = Duration::MAX;
             let tab_stop = self.current.or(visible.first().copied());
-            for &i in &visible {
-                let r = self.layout[i].translate(origin.to_vec2());
-                let (resp, after) = self.tile(ui, i, r, now, tab_stop == Some(i));
-                if let Some(after) = after {
+            for &p in &visible {
+                let r = self.layout[p].translate(origin.to_vec2());
+                let card = self.card(ui, p, r, now, tab_stop == Some(p));
+                if let Some(after) = card.until_next {
                     next_change = next_change.min(after);
                 }
-                self.interact(ui, i, &resp, clipboard);
+                if self.interact(ui, p, &card.response, clipboard) || card.edit_clicked {
+                    edit = Some(self.shown[p]);
+                }
             }
             if next_change != Duration::MAX {
                 ui.ctx().request_repaint_after(next_change);
             }
         });
+        edit
     }
 
-    /// Show the items matching `query`, from the top, with the best match as the Tab stop.
-    fn filter(&mut self, query: &str) {
-        self.query = query.to_owned();
-        self.shown = search::rank(query, &self.file_names);
+    /// Filter by the current query, from the top, with the best match as the Tab stop.
+    fn refilter(&mut self) {
+        let items = self
+            .file_names
+            .iter()
+            .zip(&self.items)
+            .map(|(name, item)| (name.as_str(), &item.tags[..]));
+        self.shown = search::rank(&self.query, items);
         self.layout_width = None;
         self.current = None;
         self.focus_pending = false;
         self.line = None;
     }
 
+    /// Handle clicks and keys on the card at grid position `p`. Returns whether the editor was asked for.
     fn interact(
         &mut self,
         ui: &egui::Ui,
-        i: usize,
+        p: usize,
         resp: &egui::Response,
         clipboard: &mut dyn Clipboard,
-    ) {
+    ) -> bool {
         if resp.gained_focus() {
-            self.current = Some(i);
+            self.current = Some(p);
         }
-        if self.focus_pending && self.current == Some(i) {
+        if self.focus_pending && self.current == Some(p) {
             self.focus_pending = false;
             resp.request_focus();
             resp.scroll_to_me(None);
             // egui applies the arrow lock below only from the next frame on; make sure it runs.
             ui.ctx().request_repaint();
             // This frame's arrow key already moved focus here; acting on it again would cascade.
-            return;
+            return false;
         }
         // Click or Enter (egui turns Enter on a focused widget into a click); Shift picks the URL.
         if resp.clicked() {
-            self.current = Some(i);
+            self.current = Some(p);
             self.activate(
-                self.shown[i],
+                self.shown[p],
                 ui.input(|inp| inp.modifiers.shift),
                 clipboard,
             );
         }
+        let mut edit = resp.secondary_clicked();
         if resp.has_focus() {
+            edit |= ui.input(|inp| inp.modifiers.is_none() && inp.key_pressed(Key::E));
             // Arrows belong to the grid, not to egui's own focus movement.
             let filter = egui::EventFilter {
                 horizontal_arrows: true,
@@ -226,7 +291,7 @@ impl Gallery {
             ];
             let pressed = ui.input(|inp| arrows.into_iter().find(|k| inp.key_pressed(*k)));
             if let Some((next, line)) =
-                pressed.and_then(|key| step(&self.layout, i, key, self.line))
+                pressed.and_then(|key| step(&self.layout, p, key, self.line))
             {
                 self.current = Some(next);
                 self.line = line;
@@ -234,30 +299,36 @@ impl Gallery {
                 ui.ctx().request_repaint();
             }
         }
+        if edit {
+            self.current = Some(p);
+        }
+        edit
     }
 
     fn activate(&mut self, i: usize, url: bool, clipboard: &mut dyn Clipboard) {
-        let text = if url {
-            "No URL" // hosting URLs arrive with the index; until then no item has one
-        } else {
-            match clipboard.copy_file(&self.items[i].path) {
-                Ok(()) => "Copied",
-                Err(e) => {
-                    eprintln!("copy failed: {e}");
-                    "Copy failed"
-                }
-            }
+        let item = &self.items[i];
+        let result = match (url, &item.url) {
+            (true, None) => Err("No URL"),
+            (true, Some(url)) => clipboard.copy_text(url).map_err(|e| {
+                eprintln!("copy failed: {e}");
+                "Copy failed"
+            }),
+            (false, _) if item.missing => Err("File missing"),
+            (false, _) => clipboard.copy_file(&item.path).map_err(|e| {
+                eprintln!("copy failed: {e}");
+                "Copy failed"
+            }),
         };
         self.flash = Some(Flash {
             item: i,
-            text,
+            text: result.map_or_else(|e| e, |()| "Copied"),
             at: Instant::now(),
         });
     }
 
     fn relayout(&mut self, width: f32) {
-        let sizes = self.shown.iter().map(|&i| self.items[i].size);
-        let (layout, height) = masonry(sizes, width);
+        let heights = self.shown.iter().map(|&i| card_height(&self.items[i]));
+        let (layout, height) = masonry(heights, width);
         self.layout = layout;
         self.content_height = height;
         self.layout_width = Some(width);
@@ -271,10 +342,10 @@ impl Gallery {
         self.previews.set_wanted(keep);
         for &p in visible {
             let i = self.shown[p];
-            if self.slots.contains_key(&i) {
+            if self.slots.contains_key(&i) || self.items[i].missing {
                 continue;
             }
-            let r = self.layout[p];
+            let r = image_rect(&self.items[i], self.layout[p]);
             let (w, h) = (
                 (r.width() * pixels_per_point).round() as u32,
                 (r.height() * pixels_per_point).round() as u32,
@@ -295,21 +366,7 @@ impl Gallery {
             let slot = match loaded.frames.filter(|f| !f.is_empty()) {
                 None => Slot::Failed,
                 Some(frames) => {
-                    let frames: Vec<_> = frames
-                        .into_iter()
-                        .enumerate()
-                        .map(|(n, f)| {
-                            let size = [f.size[0] as usize, f.size[1] as usize];
-                            let img = ColorImage::from_rgba_unmultiplied(size, &f.rgba);
-                            let name = format!("tile-{}-{n}", loaded.id);
-                            (
-                                ctx.load_texture(name, img, TextureOptions::NEAREST),
-                                f.delay,
-                            )
-                        })
-                        .collect();
-                    let total = frames.iter().map(|f| f.1).sum();
-                    Slot::Ready(Anim { frames, total })
+                    Slot::Ready(Anim::upload(ctx, &format!("tile-{}", loaded.id), frames))
                 }
             };
             self.slots.insert(loaded.id, slot);
@@ -317,16 +374,10 @@ impl Gallery {
         ctx.request_repaint(); // more results may be waiting
     }
 
-    /// Draw the tile at grid position `p`. Returns its response and how long until it next changes, if it does.
-    fn tile(
-        &self,
-        ui: &mut egui::Ui,
-        p: usize,
-        r: Rect,
-        now: Duration,
-        tab_stop: bool,
-    ) -> (egui::Response, Option<Duration>) {
+    /// Draw the card at grid position `p` in rect `r`.
+    fn card(&self, ui: &mut egui::Ui, p: usize, r: Rect, now: Duration, tab_stop: bool) -> Card {
         let i = self.shown[p];
+        let item = &self.items[i];
         let label = &self.labels[i];
         let sense = if tab_stop {
             Sense::click()
@@ -335,56 +386,194 @@ impl Gallery {
         };
         let resp = ui.interact(r, ui.scope_id().with(("tile", i)), sense);
         resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
-        // Spec: the name shows on hover or focus.
-        let resp = if resp.has_focus() {
-            resp.show_tooltip_text(label);
-            resp
-        } else {
-            resp.on_hover_text(label)
+        let hot = resp.contains_pointer() || resp.has_focus();
+        let painter = ui.painter().clone();
+        pixel::stepped_frame(
+            &painter,
+            r,
+            3.0,
+            if hot { theme::ACCENT } else { theme::DIM },
+        );
+
+        let image = image_rect(item, r);
+        let placeholder = |text: &str| {
+            pixel::stepped_frame(&painter, image, 2.0, theme::DIM);
+            painter.text(
+                image.center(),
+                Align2::CENTER_CENTER,
+                text,
+                theme::font(),
+                theme::DIM,
+            );
         };
-        let p = ui.painter().clone();
-        if resp.hovered() {
-            pixel::stepped_frame(&p, r.expand(4.0), 3.0, theme::DIM); // halo
-            pixel::stepped_fill(&p, r.expand(3.0), 3.0, theme::ACCENT); // inversion
-        }
         let mut until_next = match self.slots.get(&i) {
+            _ if item.missing => {
+                placeholder("missing image");
+                None
+            }
             Some(Slot::Ready(anim)) => {
-                let (texture, until_next) = current_frame(anim, now);
+                let (texture, until_next) = anim.frame_at(now);
                 let uv = Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0));
-                p.image(texture.id(), r, uv, Color32::WHITE);
+                painter.image(texture.id(), image, uv, Color32::WHITE);
                 until_next
             }
             Some(Slot::Failed) => {
-                pixel::stepped_frame(&p, r, 2.0, theme::DIM);
-                p.text(
-                    r.center(),
-                    Align2::CENTER_CENTER,
-                    "?",
-                    theme::font(),
-                    theme::DIM,
-                );
+                placeholder("?");
                 None
             }
             Some(Slot::Pending) | None => {
-                pixel::stepped_frame(&p, r, 2.0, theme::DIM);
+                placeholder("");
                 None
             }
         };
-        if resp.has_focus() {
-            pixel::brackets(&p, r, 4.0, theme::ACCENT);
+
+        // Spec: name on one line, then dim tags; full text in a tooltip when either is cut off.
+        let mut name = LayoutJob::default();
+        let folder = item.folder.to_string_lossy();
+        if self.repeated[i] && !folder.is_empty() {
+            append(&mut name, &format!("{folder}/ "), theme::DIM);
         }
+        append(&mut name, &item.name, theme::ACCENT);
+        let name = one_line(ui, name, IMAGE);
+        let mut cut = name.elided;
+        let y = image.max.y + 3.0;
+        painter.galley(pos2(image.min.x, y), name, theme::ACCENT);
+        if !item.tags.is_empty() {
+            let y = y + TEXT + 2.0;
+            let icon = Rect::from_min_size(pos2(image.min.x, y + 1.0), vec2(8.0, 8.0));
+            pixel::icon(ui, pixel::tag_icon(), icon, theme::DIM);
+            let mut tags = LayoutJob::default();
+            append(&mut tags, &item.tags.join(", "), theme::DIM);
+            let tags = one_line(ui, tags, IMAGE - 11.0);
+            cut |= tags.elided;
+            painter.galley(pos2(image.min.x + 11.0, y), tags, theme::DIM);
+        }
+        let resp = if cut {
+            let mut tip = label.clone();
+            if !item.tags.is_empty() {
+                tip = format!("{tip}\n{}", item.tags.join(", "));
+            }
+            if resp.has_focus() {
+                resp.show_tooltip_text(tip);
+                resp
+            } else {
+                resp.on_hover_text(tip)
+            }
+        } else {
+            resp
+        };
+
+        let edit_clicked = hot && edit_button(ui, i, image);
         if let Some(flash) = self.flash.as_ref().filter(|f| f.item == i) {
             let left = FLASH.saturating_sub(flash.at.elapsed());
             if !left.is_zero() {
-                flash_label(ui, r, flash.text);
+                flash_label(ui, image, flash.text);
                 until_next = Some(until_next.map_or(left, |u| u.min(left)));
             }
         }
-        (resp, until_next)
+        Card {
+            response: resp,
+            until_next,
+            edit_clicked,
+        }
     }
 }
 
-/// Inverted text centred on the tile. A real label, so screen readers (and tests) see it.
+/// What drawing a card produced.
+struct Card {
+    response: egui::Response,
+    /// How long until the card next changes, if it does.
+    until_next: Option<Duration>,
+    edit_clicked: bool,
+}
+
+fn previews(ctx: &egui::Context, cache_dir: Option<PathBuf>) -> Previews {
+    let ctx = ctx.clone();
+    Previews::new(cache_dir, move || ctx.request_repaint())
+}
+
+fn image_height(item: &Item) -> f32 {
+    let [w, h] = item.size.unwrap_or([1, 1]);
+    (IMAGE * h as f32 / w as f32).round().max(8.0)
+}
+
+/// Spec: media on top, the name under it, then the tags when there are any.
+fn card_height(item: &Item) -> f32 {
+    let tags = if item.tags.is_empty() {
+        0.0
+    } else {
+        2.0 + TEXT
+    };
+    INSET + image_height(item) + 3.0 + TEXT + tags + INSET
+}
+
+fn image_rect(item: &Item, card: Rect) -> Rect {
+    Rect::from_min_size(
+        card.min + vec2(INSET, INSET),
+        vec2(IMAGE, image_height(item)),
+    )
+}
+
+fn append(job: &mut LayoutJob, text: &str, color: Color32) {
+    let format = egui::TextFormat {
+        font_id: theme::font(),
+        color,
+        ..Default::default()
+    };
+    job.append(text, 0.0, format);
+}
+
+/// Lay out `job` on one line of at most `width` points, cut off with `…`.
+fn one_line(ui: &egui::Ui, mut job: LayoutJob, width: f32) -> Arc<egui::Galley> {
+    job.wrap = egui::text::TextWrapping {
+        max_width: width,
+        max_rows: 1,
+        break_anywhere: true,
+        overflow_character: Some('…'),
+    };
+    ui.painter().layout_job(job)
+}
+
+/// "Edit" in the media's top-right corner, shown on hover or focus. Mouse only: `E` is the
+/// keyboard way, so the grid stays one Tab stop. Returns whether it was clicked.
+fn edit_button(ui: &mut egui::Ui, i: usize, image: Rect) -> bool {
+    let text = "Edit";
+    let width = ui
+        .painter()
+        .layout_no_wrap(text.into(), theme::font(), theme::BG)
+        .size()
+        .x
+        .round()
+        + 8.0;
+    let rect = Rect::from_min_size(
+        pos2(image.max.x - width - 2.0, image.min.y + 2.0),
+        vec2(width, 13.0),
+    );
+    let resp = ui.interact(rect, ui.scope_id().with(("edit", i)), Sense::CLICK);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text));
+    let p = ui.painter();
+    if resp.hovered() {
+        pixel::stepped_fill(p, rect, 2.0, theme::ACCENT);
+    } else {
+        pixel::stepped_fill(p, rect, 2.0, theme::BG);
+        pixel::stepped_frame(p, rect, 2.0, theme::ACCENT);
+    }
+    let color = if resp.hovered() {
+        theme::BG
+    } else {
+        theme::ACCENT
+    };
+    p.text(
+        rect.min + vec2(4.0, 1.0),
+        Align2::LEFT_TOP,
+        text,
+        theme::font(),
+        color,
+    );
+    resp.clicked()
+}
+
+/// Inverted text centred on the media. A real label, so screen readers (and tests) see it.
 fn flash_label(ui: &mut egui::Ui, r: Rect, text: &str) {
     let width = ui
         .painter()
@@ -405,15 +594,13 @@ fn flash_label(ui: &mut egui::Ui, r: Rect, text: &str) {
     ui.put(rect.shrink2(vec2(4.0, 1.0)), label);
 }
 
-/// Masonry: each tile goes into the currently shortest column (the leftmost on a tie).
-/// Returns tile rects and the content height. Sizes are whole points.
-fn masonry(sizes: impl Iterator<Item = Option<[u32; 2]>>, width: f32) -> (Vec<Rect>, f32) {
+/// Masonry: each card goes into the currently shortest column (the leftmost on a tie).
+/// Takes card heights; returns card rects and the content height. Sizes are whole points.
+fn masonry(card_heights: impl Iterator<Item = f32>, width: f32) -> (Vec<Rect>, f32) {
     let cols = ((width + GAP) / (COL + GAP)).floor().max(1.0) as usize;
     let mut heights = vec![0.0f32; cols];
-    let layout = sizes
-        .map(|size| {
-            let [w, h] = size.unwrap_or([1, 1]);
-            let height = (COL * h as f32 / w as f32).round().max(8.0);
+    let layout = card_heights
+        .map(|height| {
             let c = (0..cols)
                 .min_by(|a, b| heights[*a].total_cmp(&heights[*b]))
                 .unwrap_or(0);
@@ -490,31 +677,13 @@ fn step(
     }
 }
 
-/// The frame showing at `now` on a looping clock, and how long it stays (`None` for a still image).
-fn current_frame(anim: &Anim, now: Duration) -> (&TextureHandle, Option<Duration>) {
-    if anim.frames.len() < 2 || anim.total.is_zero() {
-        return (&anim.frames[0].0, None);
-    }
-    let mut at = Duration::from_nanos((now.as_nanos() % anim.total.as_nanos()) as u64);
-    for (texture, delay) in &anim.frames {
-        if at < *delay {
-            return (texture, Some(*delay - at));
-        }
-        at -= *delay;
-    }
-    (&anim.frames[0].0, Some(Duration::ZERO))
-}
-
 /// The item name, plus its folder when another item has the same name (spec: tooltip).
-fn labels(items: &[Item]) -> Vec<String> {
-    let mut counts: HashMap<String, usize> = HashMap::new();
-    for item in items {
-        *counts.entry(item.name.to_lowercase()).or_default() += 1;
-    }
+fn labels(items: &[Item], repeated: &[bool]) -> Vec<String> {
     items
         .iter()
-        .map(|item| {
-            if counts[&item.name.to_lowercase()] < 2 {
+        .zip(repeated)
+        .map(|(item, &repeated)| {
+            if !repeated {
                 return item.name.clone();
             }
             let folder = item.folder.to_string_lossy();
@@ -525,6 +694,18 @@ fn labels(items: &[Item]) -> Vec<String> {
             };
             format!("{} ({folder})", item.name)
         })
+        .collect()
+}
+
+/// Per item: another item has the same name, ignoring case.
+fn repeated(items: &[Item]) -> Vec<bool> {
+    let mut counts: HashMap<String, usize> = HashMap::new();
+    for item in items {
+        *counts.entry(item.name.to_lowercase()).or_default() += 1;
+    }
+    items
+        .iter()
+        .map(|item| counts[&item.name.to_lowercase()] > 1)
         .collect()
 }
 
@@ -569,10 +750,10 @@ mod tests {
 
     /// `columns` columns built by `masonry`; tile heights are given in short tiles.
     fn grid(columns: u32, short_tiles: &[u32]) -> Vec<Rect> {
-        let sizes = short_tiles
+        let heights = short_tiles
             .iter()
-            .map(|&n| Some([64, n * 8 + (n - 1) * GAP as u32]));
-        masonry(sizes, columns as f32 * (COL + GAP) - GAP).0
+            .map(|&n| (n * 8 + (n - 1) * GAP as u32) as f32);
+        masonry(heights, columns as f32 * (COL + GAP) - GAP).0
     }
 
     /// Item number as drawn (1-based) after pressing `key` on item `from`, with no remembered line.

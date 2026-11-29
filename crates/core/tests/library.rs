@@ -79,3 +79,68 @@ fn opening_a_library_lists_its_media_newest_first() {
         "wrong sizes"
     );
 }
+
+#[test]
+fn tags_and_urls_stay_with_their_files() {
+    use mdp_core::edit::{self, Edit};
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("library");
+    place("wide.png", &root.join("wide.png"), 20);
+    place("tall.gif", &root.join("tall.gif"), 10);
+    let items = library::open(&root).unwrap();
+    let wide = items.iter().position(|i| i.name == "wide").unwrap();
+    let edit = Edit {
+        name: "panorama".into(),
+        tags: vec!["sky".into(), "wide_shot".into()],
+        url: Some("https://tenor.com/view/x".into()),
+    };
+
+    // Section: saving renames the file and stores tags and URL in the index
+    let saved = edit::save(&root, &items, wide, &edit).expect("save failed");
+    assert_eq!(saved.path, root.join("panorama.png"), "wrong new path");
+    assert!(
+        root.join("panorama.png").is_file() && !root.join("wide.png").exists(),
+        "file not renamed"
+    );
+    let reopened = library::open(&root).unwrap();
+    let panorama = reopened
+        .iter()
+        .find(|i| i.name == "panorama")
+        .expect("renamed item gone");
+    assert_eq!(panorama.tags, edit.tags, "tags not stored");
+    assert_eq!(panorama.url, edit.url, "URL not stored");
+
+    // Section: a file renamed and moved outside the app keeps its tags, found by its content
+    std::fs::create_dir_all(root.join("moved")).unwrap();
+    std::fs::rename(root.join("panorama.png"), root.join("moved/view.png")).unwrap();
+    let reopened = library::open(&root).unwrap();
+    assert_eq!(reopened.len(), 2, "a moved file became two items");
+    let view = reopened
+        .iter()
+        .find(|i| i.name == "view")
+        .expect("moved item gone");
+    assert_eq!(view.tags, edit.tags, "moved file lost its tags");
+    assert!(!view.missing, "moved file shown as missing");
+
+    // Section: a deleted file stays as a missing item with its tags, until it is deleted too
+    std::fs::remove_file(root.join("moved/view.png")).unwrap();
+    let reopened = library::open(&root).unwrap();
+    let gone = reopened
+        .iter()
+        .position(|i| i.name == "view")
+        .expect("missing item dropped");
+    assert!(reopened[gone].missing, "deleted file not marked missing");
+    assert_eq!(reopened[gone].tags, edit.tags, "missing item lost its tags");
+    edit::delete(&root, &reopened[gone]).expect("delete failed");
+    let names: Vec<_> = library::open(&root)
+        .unwrap()
+        .into_iter()
+        .map(|i| i.name)
+        .collect();
+    assert_eq!(names, ["tall"], "deleted missing item still listed");
+
+    // Section: deleting an item removes its file
+    let items = library::open(&root).unwrap();
+    edit::delete(&root, &items[0]).expect("delete failed");
+    assert!(!root.join("tall.gif").exists(), "file not deleted");
+}

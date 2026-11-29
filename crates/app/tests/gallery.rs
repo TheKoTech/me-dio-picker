@@ -53,7 +53,9 @@ fn video_tiles_have_the_shape_of_their_video() {
     wait_for(&mut harness, "wide");
     wait_for(&mut harness, "tall");
 
-    // Section: tiles follow the video's aspect ratio instead of a square placeholder
+    // Section: cards follow the video's aspect ratio instead of a square placeholder.
+    // Cards are media plus the same text lines, so their heights differ by the media heights:
+    // 1:2 minus 2:1 is 1.5 media widths (card width minus a 4-point inset on each side).
     let size = |name: &str| {
         let tile = harness.get_by_role_and_label(Role::Button, name);
         let r = tile
@@ -62,15 +64,12 @@ fn video_tiles_have_the_shape_of_their_video() {
             .expect("tile has no bounds");
         (r.width(), r.height())
     };
-    let (w, h) = size("wide");
+    let (w, wide) = size("wide");
+    let (_, tall) = size("tall");
+    let media_width = w - 8.0;
     assert!(
-        (w / h - 2.0).abs() < 0.1,
-        "wide.mp4 tile is {w}x{h}, not 2:1"
-    );
-    let (w, h) = size("tall");
-    assert!(
-        (h / w - 2.0).abs() < 0.1,
-        "tall.webm tile is {w}x{h}, not 1:2"
+        ((tall - wide) / media_width - 1.5).abs() < 0.05,
+        "cards are {w}x{wide} (wide.mp4) and {w}x{tall} (tall.webm): media not 2:1 and 1:2"
     );
 
     // Section: no ffmpeg warning when ffmpeg is installed

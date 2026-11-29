@@ -14,6 +14,6 @@ fn main() {
         .map(|item| item.path.file_name().unwrap().to_string_lossy().into())
         .collect();
     let start = std::time::Instant::now();
-    let hits = mdp_core::search::rank(&query, &names);
+    let hits = mdp_core::search::rank(&query, names.iter().map(|n| (n.as_str(), &[][..])));
     println!("{query:?}: {} hits in {:?}", hits.len(), start.elapsed());
 }

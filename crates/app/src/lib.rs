@@ -1,6 +1,8 @@
 //! The egui app. A library so integration tests (`tests/`, egui_kittest) can drive the same `App`.
 
+mod anim;
 mod app;
+mod editor;
 mod gallery;
 mod pixel;
 pub mod theme;

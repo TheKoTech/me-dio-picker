@@ -4,9 +4,11 @@ The default view, shown when the app opens.
 
 ## Layout
 
-- Masonry grid: each item keeps its aspect ratio and fills the column width. No cropping.
+- Masonry grid of cards, 160 points wide (320 screen pixels). Each card shows the media (keeping its aspect ratio, filling the card width, no cropping), the name under it on one line, then the tags on one dim line after the tag icon (no tag line when there are none). Name and tags are cut off with `…`.
+- A dim border surrounds each card; it turns fully coloured on hover and keyboard focus.
 - Order: newest first (by date added; until import exists, the file's modification time).
-- Tiles show the media only. The name appears in a tooltip on hover or focus (with the folder when the name repeats).
+- When names repeat (ignoring case), the card shows the folder in dim text in front of the name (`memes/ cat`).
+- A tooltip with the full name, folder and tags appears on hover or focus only when the card cuts something off.
 - Every visible item animates. Videos play muted on a loop; the grid loops at most their first 10 seconds, at up to 30 fps (copying always copies the whole file).
 - Video tiles look like image tiles (no badge). Unplayable videos show the "?" placeholder; when the library has videos and ffmpeg is not installed, a line under the search box says "Install ffmpeg to play videos". The user will provide a video icon for the placeholder later.
 - Virtualized scrolling is mandatory (frame drops with ~200 rendered GIFs are real, especially on mobile).
@@ -16,11 +18,12 @@ The default view, shown when the app opens.
 ## Search
 
 - The search box is focused when the app starts.
-- MVP: plain fuzzy search over names and tags across the whole library. No query syntax. Tags arrive with the index; until then only file names are searched.
+- MVP: plain search over names and tags across the whole library. No query syntax.
+- Names match fuzzily (below). Tags match strictly: a search word matches a tag only when it equals the whole tag, ignoring case (`funny` finds the tag `funny`; `fun` and `funy` don't). Tags have no spaces, so `cat_dance meme` means both tags.
 - The file name includes its extension, so `gif` finds every GIF.
 - Typo-tolerant, like a website search rather than a code-file picker: `cta` finds `cat`. Case is ignored.
-- Every typed word must match, in any order: `.gif cat` finds GIFs with "cat" in the name.
-- Results are sorted best match first; equally good matches stay newest first.
+- Every typed word must match the name or a tag, in any order: `.gif cat` finds GIFs with "cat" in the name.
+- Results are sorted best match first; a name match ranks above a tag match; equally good matches stay newest first.
 - The grid updates as you type. A new query scrolls the grid to the top and makes the best match the grid's Tab stop. No results shows "No matches".
 - Enter in the search box does nothing.
 - An empty search shows every item.
@@ -32,9 +35,10 @@ The default view, shown when the app opens.
 |---|---|
 | Click / Enter | Copy the **file** to the clipboard |
 | Shift+click / Shift+Enter | Copy the **hosting URL**; unavailable when the item has none |
-| Edit button on the tile (visible on hover/focus), right-click, `E` | Open the editor ([editor.md](editor.md)); not built yet |
+| "Edit" text button in the media's top-right corner (visible on hover/focus), right-click, `E` | Open the editor ([editor.md](editor.md)) |
 
-- After a copy, the tile briefly shows "Copied" (or an error) in place. No separate toast in the MVP.
+- Clicking anywhere on the card except the Edit button copies.
+- After a copy, the media briefly shows "Copied" (or an error, such as "No URL" or "File missing") in place. No separate toast in the MVP.
 - No auto-paste in the MVP (it comes with `--single` mode, see [future.md](future.md)).
 
 ## Keyboard

@@ -9,6 +9,8 @@ pub const BG: Color32 = Color32::from_rgb(0x03, 0x03, 0x05);
 pub const ACCENT: Color32 = Color32::from_rgb(0x8c, 0x66, 0xff);
 /// Dimmed accent, hsl(255 55% 32%): hints, halos, secondary text.
 pub const DIM: Color32 = Color32::from_rgb(59, 37, 126);
+/// Validation and failure messages.
+pub const ERROR: Color32 = Color32::from_rgb(0xff, 0x5c, 0x7a);
 
 pub const ZOOM: f32 = 2.0;
 /// Departure Mono's native size: 1 glyph pixel = 1 point.
@@ -35,6 +37,7 @@ pub fn apply(ctx: &egui::Context) {
             .insert(0, "departure".into());
     }
     ctx.set_fonts(fonts);
+    egui_extras::install_image_loaders(ctx); // SVG icons
     ctx.set_zoom_factor(ZOOM);
     ctx.all_styles_mut(|s| {
         s.visuals = egui::Visuals::dark();

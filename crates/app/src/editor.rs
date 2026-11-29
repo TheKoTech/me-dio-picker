@@ -1,0 +1,555 @@
+//! The editor: a full view with one item's media and its name, folder, tags and URL inputs;
+//! save, delete and leave. Spec: docs/spec/editor.md.
+
+use crate::anim::Anim;
+use crate::{pixel, theme};
+use eframe::egui::{self, Align2, Id, Key, Modifiers, Rect, Sense, TextEdit, pos2, vec2};
+use mdp_core::edit::{self, Edit};
+use mdp_core::library::Item;
+use mdp_core::preview::Previews;
+use mdp_core::search;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::time::Instant;
+
+/// Room below the media for the inputs, messages and buttons.
+const FORM_HEIGHT: f32 = 170.0;
+/// Width of the label column in front of the inputs.
+const LABEL_WIDTH: f32 = 60.0;
+const MAX_SUGGESTIONS: usize = 8;
+
+/// What the app does after a frame of the editor.
+pub enum Outcome {
+    Stay,
+    Back,
+    Saved(Item),
+    Deleted,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Dialog {
+    /// Unsaved changes: Save, Discard or Keep editing.
+    Leave,
+    Delete,
+}
+
+pub struct Editor {
+    /// Index of the item in the gallery's items.
+    item: usize,
+    original: Item,
+    name: String,
+    tags: String,
+    url: String,
+    /// The inputs as opened, to tell unsaved changes.
+    initial: [String; 3],
+    /// Every tag in the library with its use count, for suggestions.
+    library_tags: Vec<(String, usize)>,
+    /// Suggestion picked with the arrow keys.
+    picked: Option<usize>,
+    /// Esc closed the suggestions; they return when the tags text changes.
+    suggestions_hidden: bool,
+    dialog: Option<Dialog>,
+    /// Focus the dialog's safe button on the frame it opens.
+    focus_dialog: bool,
+    /// Save or delete failed.
+    error: Option<String>,
+    focus_first_input: bool,
+    media: Media,
+}
+
+/// The item's media, decoded at the size it is shown.
+struct Media {
+    previews: Previews,
+    /// Request id and pixel size of the latest decode.
+    wanted: Option<(usize, [u32; 2])>,
+    anim: Option<Anim>,
+    failed: bool,
+    clock: Instant,
+}
+
+impl Editor {
+    pub fn new(
+        ctx: &egui::Context,
+        items: &[Item],
+        item: usize,
+        cache_dir: Option<PathBuf>,
+    ) -> Self {
+        let original = items[item].clone();
+        let mut counts: HashMap<&str, usize> = HashMap::new();
+        for tag in items.iter().flat_map(|i| &i.tags) {
+            *counts.entry(tag).or_default() += 1;
+        }
+        let mut library_tags: Vec<(String, usize)> =
+            counts.into_iter().map(|(t, n)| (t.to_owned(), n)).collect();
+        library_tags.sort(); // stable order among tags used equally often
+        let tags = original.tags.join(", ");
+        let url = original.url.clone().unwrap_or_default();
+        let ctx = ctx.clone();
+        Self {
+            item,
+            name: original.name.clone(),
+            initial: [original.name.clone(), tags.clone(), url.clone()],
+            tags,
+            url,
+            original,
+            library_tags,
+            picked: None,
+            suggestions_hidden: false,
+            dialog: None,
+            focus_dialog: false,
+            error: None,
+            focus_first_input: true,
+            media: Media {
+                previews: Previews::new(cache_dir, move || ctx.request_repaint()),
+                wanted: None,
+                anim: None,
+                failed: false,
+                clock: Instant::now(),
+            },
+        }
+    }
+
+    /// Index of the edited item in the gallery's items.
+    pub fn item(&self) -> usize {
+        self.item
+    }
+
+    fn dirty(&self) -> bool {
+        [&self.name, &self.tags, &self.url] != self.initial.each_ref()
+    }
+
+    pub fn show(&mut self, ui: &mut egui::Ui, items: &[Item], root: &Path) -> Outcome {
+        let ctx = ui.ctx().clone();
+        let tags_id = ui.scope_id().with("tags");
+        let suggestions = self.suggestions(&ctx, tags_id);
+        // Keys first, so the text inputs don't see them.
+        if self.dialog.is_none() {
+            if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::S)) {
+                return self.save(items, root);
+            }
+            if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+                // Spec: Esc closes the topmost overlay first.
+                if suggestions.is_empty() {
+                    return self.leave();
+                }
+                self.suggestions_hidden = true;
+            }
+            self.suggestion_keys(&ctx, tags_id, &suggestions);
+        }
+
+        if pixel::button(ui, "Back", true).clicked() {
+            return self.leave();
+        }
+        ui.add_space(8.0);
+        let area = Rect::from_min_size(
+            ui.cursor().min.round(),
+            vec2(
+                ui.available_width().floor(),
+                (ui.available_height() - FORM_HEIGHT).max(32.0).floor(),
+            ),
+        );
+        self.media.show(ui, &self.original, area);
+        ui.advance_cursor_after_rect(area);
+        ui.add_space(8.0);
+
+        let mut outcome = self.form(ui, items, root, tags_id, &suggestions);
+        if self.dialog.is_some() {
+            outcome = self.dialog(&ctx, tags_id, items, root);
+        }
+        outcome
+    }
+
+    fn leave(&mut self) -> Outcome {
+        if self.dirty() {
+            self.dialog = Some(Dialog::Leave);
+            self.focus_dialog = true;
+            Outcome::Stay
+        } else {
+            Outcome::Back
+        }
+    }
+
+    /// The edit as typed, or `None` while an input is invalid.
+    fn edit(&self, items: &[Item]) -> Option<Edit> {
+        let name_ok = self.name == self.original.name
+            || edit::name_error(&self.name, items, self.item).is_none();
+        Some(Edit {
+            name: name_ok.then(|| self.name.clone())?,
+            tags: edit::parse_tags(&self.tags),
+            url: edit::parse_url(&self.url).ok()?,
+        })
+    }
+
+    fn save(&mut self, items: &[Item], root: &Path) -> Outcome {
+        let Some(edit) = self.edit(items) else {
+            return Outcome::Stay; // the inputs already show why
+        };
+        match edit::save(root, items, self.item, &edit) {
+            Ok(item) => Outcome::Saved(item),
+            Err(e) => {
+                self.error = Some(e);
+                Outcome::Stay
+            }
+        }
+    }
+
+    fn form(
+        &mut self,
+        ui: &mut egui::Ui,
+        items: &[Item],
+        root: &Path,
+        tags_id: Id,
+        suggestions: &[String],
+    ) -> Outcome {
+        let focus_first = std::mem::take(&mut self.focus_first_input);
+        let missing = self.original.missing;
+
+        let ext = self
+            .original
+            .path
+            .extension()
+            .map(|e| format!(".{}", e.to_string_lossy()))
+            .unwrap_or_default();
+        row(ui, "Name", None, |ui| {
+            let ext_width = ui
+                .painter()
+                .layout_no_wrap(ext.clone(), theme::font(), theme::DIM)
+                .size()
+                .x;
+            let width = ui.available_width() - ext_width.ceil() - 8.0;
+            // A missing file can't be renamed (spec).
+            let resp = ui
+                .add_enabled_ui(!missing, |ui| {
+                    pixel::input(ui, single(&mut self.name), width)
+                })
+                .inner
+                .accessible_name("Name");
+            if focus_first && !missing {
+                resp.request_focus();
+            }
+            ui.colored_label(theme::DIM, &ext);
+        });
+        if self.name != self.original.name
+            && let Some(e) = edit::name_error(&self.name, items, self.item)
+        {
+            message(ui, e);
+        }
+
+        let mut folder = self.original.folder.to_string_lossy().into_owned();
+        row(ui, "Folder", Some(pixel::folder_icon()), |ui| {
+            // Spec: moving isn't supported yet.
+            ui.add_enabled_ui(false, |ui| {
+                let edit = single(&mut folder).hint_text("Library root");
+                pixel::input(ui, edit, ui.available_width()).accessible_name("Folder");
+            });
+        });
+
+        let mut tags_rect = None;
+        row(ui, "Tags", Some(pixel::tag_icon()), |ui| {
+            let edit = single(&mut self.tags).id(tags_id).hint_text("cat, funny");
+            let resp = pixel::input(ui, edit, ui.available_width()).accessible_name("Tags");
+            if resp.changed() {
+                self.suggestions_hidden = false;
+                self.picked = None;
+            }
+            if focus_first && missing {
+                resp.request_focus();
+            }
+            tags_rect = Some(resp.rect);
+        });
+
+        row(ui, "URL", None, |ui| {
+            let edit = single(&mut self.url).hint_text("https://");
+            pixel::input(ui, edit, ui.available_width()).accessible_name("URL");
+        });
+        if let Err(e) = edit::parse_url(&self.url) {
+            message(ui, e);
+        }
+        if let Some(e) = &self.error {
+            message(ui, e);
+        }
+
+        ui.add_space(4.0);
+        let mut outcome = Outcome::Stay;
+        ui.horizontal(|ui| {
+            let valid = self.edit(items).is_some();
+            if pixel::button(ui, "Save", valid).clicked() {
+                outcome = self.save(items, root);
+            }
+            ui.add_space(4.0);
+            if pixel::button(ui, "Delete", true).clicked() {
+                self.dialog = Some(Dialog::Delete);
+                self.focus_dialog = true;
+            }
+        });
+
+        if let Some(rect) = tags_rect
+            && !suggestions.is_empty()
+            && let Some(tag) = self.suggestion_list(ui.ctx(), tags_id, rect, suggestions)
+        {
+            self.accept(ui.ctx(), tags_id, &tag);
+        }
+        outcome
+    }
+
+    /// Suggestions for the tag being typed (after the last comma), while the tags input has focus.
+    fn suggestions(&self, ctx: &egui::Context, tags_id: Id) -> Vec<String> {
+        if self.suggestions_hidden || !ctx.memory(|m| m.has_focus(tags_id)) {
+            return Vec::new();
+        }
+        let (done, typing) = self.tags.rsplit_once(',').unwrap_or(("", &self.tags));
+        let mut skip = edit::parse_tags(done);
+        // Spec: tags already on the item aren't suggested; the one being typed may complete.
+        let typed = edit::parse_tags(typing);
+        skip.retain(|t| !typed.contains(t));
+        search::suggest(typing, &self.library_tags, &skip, MAX_SUGGESTIONS)
+    }
+
+    /// Arrows pick a suggestion; Enter or Tab accepts the picked one.
+    fn suggestion_keys(&mut self, ctx: &egui::Context, tags_id: Id, suggestions: &[String]) {
+        if suggestions.is_empty() {
+            self.picked = None;
+            return;
+        }
+        let last = suggestions.len() - 1;
+        if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::ArrowDown)) {
+            self.picked = Some(self.picked.map_or(0, |p| (p + 1).min(last)));
+        }
+        if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::ArrowUp)) {
+            self.picked = self.picked.and_then(|p| p.checked_sub(1));
+        }
+        let Some(p) = self.picked.filter(|&p| p <= last) else {
+            return;
+        };
+        let accept = ctx.input_mut(|i| {
+            i.consume_key(Modifiers::NONE, Key::Enter) || i.consume_key(Modifiers::NONE, Key::Tab)
+        });
+        if accept {
+            self.accept(ctx, tags_id, &suggestions[p]);
+        }
+    }
+
+    /// Replace the tag being typed with `tag`, ready for the next one.
+    fn accept(&mut self, ctx: &egui::Context, tags_id: Id, tag: &str) {
+        let done = self.tags.rsplit_once(',').map_or("", |(done, _)| done);
+        self.tags = if done.trim().is_empty() {
+            format!("{tag}, ")
+        } else {
+            format!("{done}, {tag}, ")
+        };
+        self.picked = None;
+        let mut state = egui::text_edit::TextEditState::load(ctx, tags_id).unwrap_or_default();
+        let end = egui::text::CCursor::new(self.tags.chars().count());
+        state
+            .cursor
+            .set_char_range(Some(egui::text_selection::CCursorRange::one(end)));
+        state.store(ctx, tags_id);
+        ctx.memory_mut(|m| m.request_focus(tags_id));
+    }
+
+    /// The suggestion list under the tags input. Returns a clicked suggestion.
+    fn suggestion_list(
+        &self,
+        ctx: &egui::Context,
+        tags_id: Id,
+        input: Rect,
+        suggestions: &[String],
+    ) -> Option<String> {
+        let frame = Rect::from_min_size(
+            pos2(input.min.x - 6.0, input.max.y + 4.0),
+            vec2(input.width() + 12.0, 13.0 * suggestions.len() as f32 + 4.0),
+        );
+        let mut clicked = None;
+        egui::Area::new(tags_id.with("suggestions"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(frame.min)
+            .show(ctx, |ui| {
+                let p = ui.painter();
+                pixel::stepped_fill(p, frame, 2.0, theme::BG);
+                pixel::stepped_frame(p, frame, 2.0, theme::ACCENT);
+                for (n, tag) in suggestions.iter().enumerate() {
+                    let rect = Rect::from_min_size(
+                        frame.min + vec2(2.0, 2.0 + 13.0 * n as f32),
+                        vec2(frame.width() - 4.0, 13.0),
+                    );
+                    let resp = ui.interact(rect, tags_id.with(n), Sense::CLICK);
+                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ListItem, true, tag));
+                    let hot = resp.hovered() || self.picked == Some(n);
+                    if hot {
+                        ui.painter().rect_filled(rect, 0.0, theme::ACCENT);
+                    }
+                    let color = if hot { theme::BG } else { theme::ACCENT };
+                    ui.painter().text(
+                        rect.min + vec2(4.0, 1.0),
+                        Align2::LEFT_TOP,
+                        tag,
+                        theme::font(),
+                        color,
+                    );
+                    if resp.clicked() {
+                        clicked = Some(tag.clone());
+                    }
+                }
+            });
+        clicked
+    }
+
+    /// `id` is any id unique to the editor.
+    fn dialog(&mut self, ctx: &egui::Context, id: Id, items: &[Item], root: &Path) -> Outcome {
+        let Some(dialog) = self.dialog else {
+            return Outcome::Stay;
+        };
+        let focus = std::mem::take(&mut self.focus_dialog);
+        let mut choice = None;
+        let modal = egui::Modal::new(id.with("dialog")).show(ctx, |ui| {
+            let (text, buttons): (String, &[&str]) = match dialog {
+                Dialog::Leave => (
+                    "Save changes before leaving?".into(),
+                    &["Save", "Discard", "Keep editing"],
+                ),
+                Dialog::Delete => (
+                    format!("Delete {} permanently?", self.original.name),
+                    &["Delete", "Cancel"],
+                ),
+            };
+            ui.label(text);
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                for &button in buttons {
+                    let resp = pixel::button(ui, button, true);
+                    // Spec: the safe choice has focus, so a stray Enter changes nothing.
+                    if focus && button == *buttons.last().unwrap() {
+                        resp.request_focus();
+                    }
+                    if resp.clicked() {
+                        choice = Some(button);
+                    }
+                    ui.add_space(4.0);
+                }
+            });
+        });
+        if modal.should_close() {
+            choice = choice.or(Some("Keep editing")); // Esc or a click beside the dialog
+        }
+        let Some(choice) = choice else {
+            return Outcome::Stay;
+        };
+        self.dialog = None;
+        match choice {
+            "Save" => self.save(items, root),
+            "Discard" => Outcome::Back,
+            "Delete" => match edit::delete(root, &self.original) {
+                Ok(()) => Outcome::Deleted,
+                Err(e) => {
+                    self.error = Some(e);
+                    Outcome::Stay
+                }
+            },
+            _ => Outcome::Stay,
+        }
+    }
+}
+
+impl Media {
+    /// Draw the media in `area`, scaled to fit and keeping its shape. Smaller media grows by
+    /// whole steps, so pixels stay sharp.
+    fn show(&mut self, ui: &egui::Ui, item: &Item, area: Rect) {
+        let p = ui.painter();
+        let placeholder = |text: &str| {
+            pixel::stepped_frame(p, area, 3.0, theme::DIM);
+            p.text(
+                area.center(),
+                Align2::CENTER_CENTER,
+                text,
+                theme::font(),
+                theme::DIM,
+            );
+        };
+        if item.missing {
+            return placeholder("missing image");
+        }
+        let Some([w, h]) = item.size.filter(|[w, h]| *w > 0 && *h > 0) else {
+            return placeholder("?");
+        };
+        let ppp = ui.ctx().pixels_per_point();
+        let fit = (area.width() * ppp / w as f32).min(area.height() * ppp / h as f32);
+        let (decode, shown) = if fit >= 1.0 {
+            let k = fit.floor() as u32;
+            ([w, h], [w * k, h * k])
+        } else {
+            let size = [
+                ((w as f32 * fit) as u32).max(1),
+                ((h as f32 * fit) as u32).max(1),
+            ];
+            (size, size)
+        };
+        if self.wanted.is_none_or(|(_, size)| size != decode) {
+            let id = self.wanted.map_or(0, |(id, _)| id + 1);
+            self.previews.set_wanted(HashSet::from([id]));
+            self.previews
+                .request(id, item.path.clone(), decode[0], decode[1]);
+            self.wanted = Some((id, decode));
+        }
+        while let Some(loaded) = self.previews.try_recv() {
+            if Some(loaded.id) == self.wanted.map(|(id, _)| id) {
+                let frames = loaded.frames.filter(|f| !f.is_empty());
+                self.failed = frames.is_none();
+                self.anim = frames.map(|f| Anim::upload(ui.ctx(), "editor", f));
+            }
+        }
+        if self.failed {
+            return placeholder("?");
+        }
+        let size = vec2(shown[0] as f32, shown[1] as f32) / ppp;
+        let rect = Rect::from_center_size(area.center(), size);
+        let rect = Rect::from_min_size(rect.min.round(), size);
+        let Some(anim) = &self.anim else {
+            return pixel::stepped_frame(p, rect, 3.0, theme::DIM); // decoding
+        };
+        let (texture, until_next) = anim.frame_at(self.clock.elapsed());
+        let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+        p.image(texture.id(), rect, uv, egui::Color32::WHITE);
+        if let Some(after) = until_next {
+            ui.ctx().request_repaint_after(after);
+        }
+    }
+}
+
+/// A form row: icon and label, then the input `add` draws.
+fn row(
+    ui: &mut egui::Ui,
+    label: &str,
+    icon: Option<egui::ImageSource<'static>>,
+    add: impl FnOnce(&mut egui::Ui),
+) {
+    ui.horizontal(|ui| {
+        let (rect, _) = ui.allocate_exact_size(vec2(LABEL_WIDTH, pixel::ROW), Sense::hover());
+        let at = rect.min.round();
+        if let Some(icon) = icon {
+            let icon_rect = Rect::from_min_size(at + vec2(0.0, 5.0), vec2(8.0, 8.0));
+            pixel::icon(ui, icon, icon_rect, theme::DIM);
+        }
+        ui.painter().text(
+            at + vec2(11.0, 4.0),
+            Align2::LEFT_TOP,
+            label,
+            theme::font(),
+            theme::DIM,
+        );
+        add(ui);
+    });
+    ui.add_space(4.0);
+}
+
+/// Inline validation or failure message.
+fn message(ui: &mut egui::Ui, text: &str) {
+    ui.horizontal(|ui| {
+        ui.add_space(LABEL_WIDTH + ui.spacing().item_spacing.x);
+        ui.colored_label(theme::ERROR, text);
+    });
+}
+
+fn single(text: &mut String) -> TextEdit<'_> {
+    // Enter would drop focus; in the tags input it accepts a suggestion instead.
+    TextEdit::singleline(text).return_key(None)
+}

@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 mdp-core.workspace = true
 eframe.workspace = true
+egui_extras.workspace = true
 
 [dev-dependencies]
 egui_kittest.workspace = true

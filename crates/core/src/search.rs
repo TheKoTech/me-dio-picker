@@ -1,25 +1,73 @@
-//! Typo-tolerant search over item names, for the gallery search box.
-//! Spec: docs/spec/gallery.md#search; why this algorithm: docs/DECISIONS.md, "fuzzy search".
+//! Search for the gallery box: typo-tolerant over item names, strict over tags; and tag
+//! suggestions for the editor. Spec: docs/spec/gallery.md#search, docs/spec/editor.md;
+//! why this algorithm: docs/DECISIONS.md, "fuzzy search".
 //!
-//! The query and each name are split into lowercase words. Every query word must match some
-//! word of the name, in any order. Matches score by kind: exact, prefix, inside the word, then
-//! a prefix with typos (see [`allowed_typos`]).
+//! The query is split into terms at whitespace. Every term must match the item, in any order:
+//! - by name: each of the term's words (split at anything not a letter or digit) matches some
+//!   word of the file name. Matches score by kind: exact, prefix, inside the word, then a prefix
+//!   with typos (see [`allowed_typos`]);
+//! - or by tag: the term equals one of the item's tags, ignoring case.
+//!
+//! Any name match outranks a tag match.
 
-/// Indices of the `names` that match `query`, best match first; ties keep their input order.
-/// An empty query matches everything.
-pub fn rank<S: AsRef<str>>(query: &str, names: &[S]) -> Vec<usize> {
-    let query = words(query);
-    let mut hits: Vec<(usize, u32)> = names
-        .iter()
+/// Score of a term that matches a tag only; name word scores are doubled to stay above it.
+const TAG_SCORE: u32 = 1;
+
+/// Indices of `items` (file name with extension, tags) that match `query`, best match first;
+/// ties keep their input order. An empty query matches everything.
+pub fn rank<'a>(
+    query: &str,
+    items: impl IntoIterator<Item = (&'a str, &'a [String])>,
+) -> Vec<usize> {
+    let terms: Vec<(String, Vec<String>)> = query
+        .split_whitespace()
+        .map(|t| (t.to_lowercase(), words(t)))
+        .collect();
+    let mut hits: Vec<(usize, u32)> = items
+        .into_iter()
         .enumerate()
-        .filter_map(|(i, name)| score(&query, &words(name.as_ref())).map(|s| (i, s)))
+        .filter_map(|(i, (name, tags))| score(&terms, &words(name), tags).map(|s| (i, s)))
         .collect();
     hits.sort_by_key(|&(_, s)| std::cmp::Reverse(s)); // stable: ties stay in input order
     hits.into_iter().map(|(i, _)| i).collect()
 }
 
-/// Total score of `name` for `query`, or `None` when a query word matches nothing.
-fn score(query: &[String], name: &[String]) -> Option<u32> {
+/// Up to `max` of the library's `tags` (with their use counts) that match `query` with typos,
+/// most used first, leaving out `skip`. Nothing for an empty query.
+pub fn suggest(query: &str, tags: &[(String, usize)], skip: &[String], max: usize) -> Vec<String> {
+    let query = words(query);
+    if query.is_empty() {
+        return Vec::new();
+    }
+    let mut hits: Vec<&(String, usize)> = tags
+        .iter()
+        .filter(|(tag, _)| !skip.contains(tag) && name_score(&query, &words(tag)).is_some())
+        .collect();
+    hits.sort_by_key(|(_, uses)| std::cmp::Reverse(*uses));
+    hits.into_iter()
+        .take(max)
+        .map(|(tag, _)| tag.clone())
+        .collect()
+}
+
+/// Total score of an item, or `None` when a term matches neither its name nor a tag.
+fn score(terms: &[(String, Vec<String>)], name: &[String], tags: &[String]) -> Option<u32> {
+    terms
+        .iter()
+        .map(|(term, term_words)| {
+            let by_name = if term_words.is_empty() {
+                Some(0) // punctuation only: matches everything, as before tags
+            } else {
+                name_score(term_words, name).map(|s| 2 * s)
+            };
+            let by_tag = tags.iter().any(|t| t == term).then_some(TAG_SCORE);
+            by_name.max(by_tag)
+        })
+        .sum()
+}
+
+/// Every query word must match some word of the name.
+fn name_score(query: &[String], name: &[String]) -> Option<u32> {
     query
         .iter()
         .map(|q| name.iter().filter_map(|w| word_score(q, w)).max())
@@ -76,7 +124,68 @@ mod tests {
     use super::*;
 
     fn find<'a>(query: &str, names: &[&'a str]) -> Vec<&'a str> {
-        rank(query, names).into_iter().map(|i| names[i]).collect()
+        let items = names.iter().map(|&n| (n, &[][..]));
+        rank(query, items).into_iter().map(|i| names[i]).collect()
+    }
+
+    /// Item names matching `query`, for items given as (name, tags).
+    fn find_tagged<'a>(query: &str, items: &[(&'a str, Vec<String>)]) -> Vec<&'a str> {
+        let input = items.iter().map(|(n, t)| (*n, &t[..]));
+        rank(query, input).into_iter().map(|i| items[i].0).collect()
+    }
+
+    fn tags(list: &[&str]) -> Vec<String> {
+        list.iter().map(|t| t.to_string()).collect()
+    }
+
+    #[test]
+    fn tags_match_only_whole_and_name_matches_rank_first() {
+        let items = [
+            ("a.gif", tags(&["funny", "cat_dance"])),
+            ("funny.gif", tags(&[])),
+            ("b.gif", tags(&["meme"])),
+        ];
+        assert_eq!(find_tagged("funny", &items), ["funny.gif", "a.gif"]);
+        assert_eq!(find_tagged("FUNNY", &items), ["funny.gif", "a.gif"], "case");
+        assert_eq!(
+            find_tagged("funy", &items),
+            ["funny.gif"],
+            "no typos in tags"
+        );
+        assert_eq!(find_tagged("fun", &items), ["funny.gif"], "no tag prefixes");
+        assert_eq!(
+            find_tagged("cat_dance", &items),
+            ["a.gif"],
+            "underscore tag"
+        );
+        assert!(
+            find_tagged("cat_dance meme", &items).is_empty(),
+            "every term must match"
+        );
+        assert_eq!(
+            find_tagged("gif meme", &items),
+            ["b.gif"],
+            "name and tag together"
+        );
+    }
+
+    #[test]
+    fn suggestions_match_with_typos_most_used_first() {
+        let library = [
+            ("cat".to_string(), 2),
+            ("cat_dance".to_string(), 5),
+            ("dog".to_string(), 9),
+            ("cats".to_string(), 1),
+        ];
+        assert_eq!(
+            suggest("cta", &library, &[], 8),
+            ["cat_dance", "cat", "cats"]
+        );
+        assert_eq!(
+            suggest("cat", &library, &tags(&["cat"]), 2),
+            ["cat_dance", "cats"]
+        );
+        assert!(suggest(" ", &library, &[], 8).is_empty());
     }
 
     #[test]

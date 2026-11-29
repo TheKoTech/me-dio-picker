@@ -13,8 +13,8 @@
 |---|---|
 | Name | The file name without its extension. Unique within its folder, ignoring case and extension (`Cat.gif` and `cat.mp4` clash). Characters that are invalid or problematic on any major OS (Windows, macOS, Linux, Android) are rejected, so the library stays portable. The extension is never edited. |
 | Folder | The subpath relative to the library root. Empty means the root. |
-| Tags | Free-form categories, many per item, used for search. |
-| Hosting URL | Optional, one per item (e.g. the Tenor page it came from). |
+| Tags | Free-form categories, many per item, used for search. Entered comma-separated; saved trimmed, lowercase, without repeats or empty ones, and with spaces inside a tag turned into `_` (`Cat, Happy Dance ,cat,,` → `cat, happy_dance`). |
+| Hosting URL | Optional, one per item (e.g. the Tenor page it came from). Must start with `http://` or `https://` (the app only stores and copies it; download rules come with Add). |
 | Date added | Set on import. |
 | Usage stats | Optional in the MVP (times used, last used). |
 
@@ -28,6 +28,7 @@ GIF, PNG, JPG, WebP (including animated), MP4, WebM. Wider support later; the wi
 
 - The library is scanned recursively at startup. The folder is the source of truth.
 - A file added by hand (e.g. via a file manager) appears as a new item with no tags.
+- A file renamed or moved outside the app keeps its tags and URL: it is recognised by its content.
 - An indexed item whose file has gone **keeps its entry** (tags, URL) and shows a "missing image" placeholder. It can still be edited or deleted.
 - Importing a file that is already in the library (same content) is skipped.
 - Scale: design for 10–20k items (expected: hundreds now, a few thousand eventually).

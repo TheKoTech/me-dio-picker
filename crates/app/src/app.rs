@@ -1,8 +1,10 @@
-//! Top-level app state and layout. Gallery spec: docs/spec/gallery.md.
+//! Top-level app state and views: the gallery (docs/spec/gallery.md) or an item's editor
+//! (docs/spec/editor.md), which replaces it while open.
 
+use crate::editor::{Editor, Outcome};
 use crate::gallery::Gallery;
 use crate::{pixel, theme};
-use eframe::egui::{self, Rect, vec2};
+use eframe::egui;
 use mdp_core::clipboard::Clipboard;
 use mdp_core::library::{self, Item};
 use std::path::PathBuf;
@@ -22,6 +24,8 @@ pub struct App {
     cache_dir: Option<PathBuf>,
     clipboard: Box<dyn Clipboard>,
     library: Library,
+    /// Open editor; the gallery keeps its state (query, scroll, previews) meanwhile.
+    editor: Option<Editor>,
 }
 
 impl App {
@@ -53,6 +57,7 @@ impl App {
             cache_dir,
             clipboard,
             library,
+            editor: None,
         }
     }
 
@@ -70,27 +75,38 @@ impl App {
         };
     }
 
-    /// Search input inside a stepped pixel frame.
     fn search_box(&mut self, ui: &mut egui::Ui) {
-        let frame = Rect::from_min_size(
-            ui.cursor().min.round(),
-            vec2(ui.available_width().floor(), 19.0),
-        );
-        pixel::stepped_frame(ui.painter(), frame, 3.0, theme::ACCENT);
         let edit = egui::TextEdit::singleline(&mut self.query)
-            .frame(egui::Frame::NONE)
             // Spec: Enter in the search box does nothing (egui would drop focus).
             .return_key(None)
-            .hint_text(egui::RichText::new("Query").color(theme::DIM))
-            .desired_width(frame.width() - 12.0);
-        let inner =
-            Rect::from_min_size(frame.min + vec2(6.0, 4.0), vec2(frame.width() - 12.0, 11.0));
-        let search = ui.put(inner, edit).accessible_name("Search");
+            .hint_text(egui::RichText::new("Query").color(theme::DIM));
+        let search = pixel::input(ui, edit, ui.available_width()).accessible_name("Search");
         // Spec: the search box is focused when the app starts.
         if std::mem::take(&mut self.focus_search) {
             search.request_focus();
         }
-        ui.advance_cursor_after_rect(frame);
+    }
+
+    fn show_editor(&mut self, ui: &mut egui::Ui) {
+        let (Some(editor), Library::Ready(gallery), Some(root)) =
+            (&mut self.editor, &mut self.library, &self.library_dir)
+        else {
+            return;
+        };
+        let i = editor.item();
+        match editor.show(ui, gallery.items(), root) {
+            Outcome::Stay => return,
+            Outcome::Back => gallery.focus_item(i),
+            Outcome::Saved(item) => {
+                gallery.update(i, item);
+                gallery.focus_item(i);
+            }
+            Outcome::Deleted => {
+                gallery.remove(i);
+                self.focus_search = true;
+            }
+        }
+        self.editor = None;
     }
 
     fn status(&self) -> Option<String> {
@@ -115,13 +131,19 @@ impl eframe::App for App {
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(theme::BG).inner_margin(8))
             .show(root, |ui| {
+                if self.editor.is_some() {
+                    return self.show_editor(ui);
+                }
                 self.search_box(ui);
                 ui.add_space(8.0);
                 if let Some(status) = self.status() {
                     ui.colored_label(theme::DIM, status);
                 }
-                if let Library::Ready(gallery) = &mut self.library {
-                    gallery.show(ui, &self.query, self.clipboard.as_mut());
+                if let Library::Ready(gallery) = &mut self.library
+                    && let Some(i) = gallery.show(ui, &self.query, self.clipboard.as_mut())
+                {
+                    let editor = Editor::new(ui.ctx(), gallery.items(), i, self.cache_dir.clone());
+                    self.editor = Some(editor);
                 }
             });
     }
