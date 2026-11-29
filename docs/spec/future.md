@@ -21,6 +21,8 @@ Decided as "later", not open questions. Move an item into the relevant spec file
 - **Smarter text paste in forms:** pasted text with no input focused goes to the URL input when it is a link, else to the name.
 - **Allow `http://` downloads** through the config file.
 - **Hidden / NSFW items** (vague idea; grill the user rigorously before planning): a way to leave groups of items out of the default gallery and search results unless the user asks for them. Reveals always reset on start. User's examples: with search syntax, `+nsfw` adds the NSFW items hidden by default; a whole folder or library can be marked NSFW, with `-nsfw` hiding them again. Likely tied to **Advanced search** and the **Folders UI**.
+- **Adaptive column width**: cards are a fixed 160 points wide today (see [gallery.md](gallery.md#layout)), so empty space is left on the right. Ideal: like a CSS grid with `repeat(auto-fill, minmax(min, 1fr))`, fit as many columns as the minimum width allows, then widen them to fill the window.
+- **Minimum column width in settings/config**: the minimum used by adaptive columns.
 - **Multiple libraries ("galleries")**, Obsidian vault model: one library open at a time, each fully self-contained, no interoperability between them. Builds on the current single library (see [library.md](library.md#folder)) and on configurable library location. Separate from the **Folders UI**, which manages subfolders inside one library.
 
 ## Known UI bugs (to fix later)
