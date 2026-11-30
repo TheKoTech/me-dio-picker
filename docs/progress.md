@@ -24,4 +24,6 @@
 
 ## Next step
 
-The user checks the type scale in the app (feat-019). feat-010 confirmed by the user (Imgur 403 and Klipy timeouts are host behaviour). Also confirmed: message spacing (feat-011), video tiles (feat-006), scroll position kept after the editor. Still unchecked by the user: the dialog flicker fix (feat-015, resize with a dialog open). Icons wait for the user's design (docs/spec/future.md). Packaging is in the backlog (docs/spec/future.md) until the user asks for it.
+Planned with the user on 2026-11-30 (feat-021): header stubs (feat-022), settings (feat-023), multiple galleries (feat-024), search syntax (feat-025, grill first), folders UI (feat-026, grill first). Start with feat-022. Specs: docs/spec/gallery.md#header, settings.md, galleries.md, cli.md.
+
+Also open: The user checks the type scale in the app (feat-019). feat-010 confirmed by the user (Imgur 403 and Klipy timeouts are host behaviour). Also confirmed: message spacing (feat-011), video tiles (feat-006), scroll position kept after the editor. Still unchecked by the user: the dialog flicker fix (feat-015, resize with a dialog open). Icons wait for the user's design (docs/spec/future.md). Packaging is in the backlog (docs/spec/future.md) until the user asks for it.

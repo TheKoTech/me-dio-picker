@@ -8,7 +8,7 @@ Product spec is settled in [spec/](spec/README.md). Technical items are the agen
 - [ ] Preview cache cleanup: entries for edited, renamed or deleted files are never removed, and since columns fill the window each new window width adds entries at that size; also measure GPU memory with large animations (the 160-point cards decode about 6x the pixels of the old 64-point tiles)
 - [ ] Saving hashes the file on the UI thread (BLAKE3, fast, but a large video may stall a frame), and so does the duplicate check when an import arrives (only same-length files); reading clipboard image data on Ctrl+V also runs on the UI thread. Move them off the thread if they show
 - [ ] Tenor scraping depends on the page's `og:image` tag; if Tenor changes its pages, consider its API (needs a key)
-- [ ] Config file location and format (`directories` crate); single-instance behaviour if `mdp` runs while open
+- [ ] Config file format (location settled: `~/.config/mdp/`, spec/settings.md); single-instance behaviour if `mdp` runs while open
 
 ## Harness / project setup
 - [ ] Rust code-style rules (clippy/rustfmt config, or a project skill if defaults aren't enough)

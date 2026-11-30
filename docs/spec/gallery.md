@@ -2,9 +2,22 @@
 
 The default view, shown when the app opens.
 
+## Header
+
+```
+[Folders] [Gallery name ][Save] [▾] ......... [Settings]
+[Search                                    ] [Add]
+[grid                                               ]
+```
+
+- Row 1: the Folders sidebar button, the gallery name input group ([galleries.md](galleries.md#header-name-input)), the switcher button, a spacer, the Settings button ([settings.md](settings.md)). Row 2: search and Add.
+- All are text buttons until the user's icon design exists.
+- Controls whose feature isn't built yet are shown disabled and dimmed with a "Not yet" tooltip; until multi-gallery exists the name is plain text (the folder name).
+- Tab order: name input, Save, switcher, Settings, search, Add, grid (Folders joins first once it works). The search box is still focused at start.
+
 ## Layout
 
-- Masonry grid of cards. Columns fill the window: as many as fit at 140 points (280 screen pixels) or wider, widened to share the row (whole points, so up to a few points may be left at the right). A window narrower than 140 points shows one column as wide as the window. The 6-point gap, the card inset and the text size stay fixed.
+- Masonry grid of cards. Columns fill the window: as many as fit at the minimum column width (setting, default 140 points = 280 screen pixels, [settings.md](settings.md)) or wider, widened to share the row (whole points, so up to a few points may be left at the right). A window narrower than 140 points shows one column as wide as the window. The 6-point gap, the card inset and the text size stay fixed.
 - While the window is resized, cards move and resize live; media stretches its current preview and turns sharp shortly after the size stops changing. After a resize, the focused card (if it was in view) stays where it was in the view; otherwise the card at the top of the view does.
 - Each card shows the media (keeping its aspect ratio, filling the card width, no cropping), the name under it on one line, then the tags on one dim line after the tag icon (no tag line when there are none). Name and tags are cut off with `…`.
 - A dim border surrounds each card; it turns fully coloured on hover and keyboard focus. Like the web's `:focus-visible`, focus only looks like this after keyboard use: a card focused by a click (or on returning from an editor opened by mouse) keeps focus without looking hovered.

@@ -7,7 +7,7 @@ The gallery has an **Add** text button right of the search box (Tab: search, Add
 - **Choose file…**: the system file picker, one file, filtered to supported formats with an "All files" choice. An unsupported file shows "Unsupported format".
 - **From clipboard**: a file is imported; image data (e.g. copied from a browser) is imported; a link is downloaded (below); anything else shows an error.
 - **URL input + Download**: the media is downloaded and the URL is kept as the item's hosting URL. MVP hosts: direct media links (`.gif`, `.mp4`, …), Tenor pages (their GIF, not the MP4, since GIFs play inline when pasted into chats), Discord CDN links (stored as given although they expire; the file is downloaded, so nothing is lost).
-  - Only `https://` links are downloaded ("Only https:// links can be downloaded"); a config override comes with the config file.
+  - Only `https://` links are downloaded ("Only https:// links can be downloaded"); the "Allow http:// downloads" setting lifts this ([settings.md](settings.md)).
   - While downloading, the dialog shows "Downloading…" with Cancel. Failures show inline and keep the typed URL. Files over 100 MB are refused.
 
 Importing **copies** the file; the original stays. Nothing is written to the library until Save in the editor.

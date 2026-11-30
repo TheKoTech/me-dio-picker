@@ -7,6 +7,8 @@ Product and UX behaviour decided by the user. This index holds scope and the rul
 | Library folder, items, names, scanning | [library.md](library.md) |
 | Gallery grid, search, copy actions, keyboard | [gallery.md](gallery.md) |
 | Adding items, editor, deleting | [editor.md](editor.md) |
+| Galleries: several libraries, switcher, first start | [galleries.md](galleries.md) |
+| Settings: config files, settings view | [settings.md](settings.md) |
 | Command line | [cli.md](cli.md) |
 | Deferred features (post-MVP) | [future.md](future.md) |
 
