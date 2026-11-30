@@ -9,7 +9,7 @@ use eframe::egui::{Key, Modifiers, Role};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use mdp_core::clipboard::Content;
-use mdp_core::library;
+use mdp_core::library::Library;
 use std::path::PathBuf;
 
 fn paste(harness: &mut Harness<mdp::App>) {
@@ -71,8 +71,9 @@ fn adding_a_file_copies_it_into_the_chosen_folder_on_save() {
         "file not copied into the folder"
     );
     assert!(outside.is_file(), "the original file was moved");
-    let items = library::open(&library).unwrap();
+    let items = Library::open(&library).unwrap();
     let added = items
+        .items()
         .iter()
         .find(|i| i.name == "tall")
         .expect("not in the library");

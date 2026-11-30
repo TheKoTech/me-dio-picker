@@ -1,6 +1,6 @@
 //! Library folder scanning against real files on disk. Spec: docs/spec/library.md#scanning.
 
-use mdp_core::library;
+use mdp_core::library::{Item, Library};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -11,6 +11,11 @@ fn fixture(name: &str) -> PathBuf {
 }
 
 /// Copy a shared fixture to `dest` and set its modification time `age_secs` in the past.
+/// Open `root` and return its items.
+fn open(root: &Path) -> Vec<Item> {
+    Library::open(root).expect("open failed").items().to_vec()
+}
+
 fn place(src: &str, dest: &Path, age_secs: u64) {
     std::fs::create_dir_all(dest.parent().unwrap()).unwrap();
     if src.is_empty() {
@@ -33,7 +38,7 @@ fn opening_a_library_lists_its_media_newest_first() {
     let root = tmp.path().join("Me Dio Gallery");
 
     // Section: a missing library folder is created and starts empty
-    let items = library::open(&root).expect("open failed");
+    let items = open(&root);
     assert!(root.is_dir(), "missing library folder was not created");
     assert!(items.is_empty(), "new library is not empty");
 
@@ -46,7 +51,7 @@ fn opening_a_library_lists_its_media_newest_first() {
     place("wide.png", &root.join("notes.txt"), 5);
     place("wide.png", &root.join(".hidden.png"), 5);
     place("strip.webp", &root.join(".mdp/strip.webp"), 5);
-    let items = library::open(&root).expect("rescan failed");
+    let items = open(&root);
     let names: Vec<&str> = items.iter().map(|i| i.name.as_str()).collect();
     assert_eq!(
         names,
@@ -82,13 +87,17 @@ fn opening_a_library_lists_its_media_newest_first() {
 
 #[test]
 fn tags_and_urls_stay_with_their_files() {
-    use mdp_core::edit::{self, Edit};
+    use mdp_core::edit::Edit;
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path().join("library");
     place("wide.png", &root.join("wide.png"), 20);
     place("tall.gif", &root.join("tall.gif"), 10);
-    let items = library::open(&root).unwrap();
-    let wide = items.iter().position(|i| i.name == "wide").unwrap();
+    let mut library = Library::open(&root).unwrap();
+    let wide = library
+        .items()
+        .iter()
+        .position(|i| i.name == "wide")
+        .unwrap();
     let edit = Edit {
         name: "panorama".into(),
         tags: vec!["sky".into(), "wide_shot".into()],
@@ -96,13 +105,17 @@ fn tags_and_urls_stay_with_their_files() {
     };
 
     // Section: saving renames the file and stores tags and URL in the index
-    let saved = edit::save(&root, &items, wide, &edit).expect("save failed");
-    assert_eq!(saved.path, root.join("panorama.png"), "wrong new path");
+    library.save(wide, &edit).expect("save failed");
+    assert_eq!(
+        library.items()[wide].path,
+        root.join("panorama.png"),
+        "wrong new path"
+    );
     assert!(
         root.join("panorama.png").is_file() && !root.join("wide.png").exists(),
         "file not renamed"
     );
-    let reopened = library::open(&root).unwrap();
+    let reopened = open(&root);
     let panorama = reopened
         .iter()
         .find(|i| i.name == "panorama")
@@ -113,7 +126,7 @@ fn tags_and_urls_stay_with_their_files() {
     // Section: a file renamed and moved outside the app keeps its tags, found by its content
     std::fs::create_dir_all(root.join("moved")).unwrap();
     std::fs::rename(root.join("panorama.png"), root.join("moved/view.png")).unwrap();
-    let reopened = library::open(&root).unwrap();
+    let reopened = open(&root);
     assert_eq!(reopened.len(), 2, "a moved file became two items");
     let view = reopened
         .iter()
@@ -124,23 +137,20 @@ fn tags_and_urls_stay_with_their_files() {
 
     // Section: a deleted file stays as a missing item with its tags, until it is deleted too
     std::fs::remove_file(root.join("moved/view.png")).unwrap();
-    let reopened = library::open(&root).unwrap();
+    let reopened = open(&root);
     let gone = reopened
         .iter()
         .position(|i| i.name == "view")
         .expect("missing item dropped");
     assert!(reopened[gone].missing, "deleted file not marked missing");
     assert_eq!(reopened[gone].tags, edit.tags, "missing item lost its tags");
-    edit::delete(&root, &reopened[gone]).expect("delete failed");
-    let names: Vec<_> = library::open(&root)
-        .unwrap()
-        .into_iter()
-        .map(|i| i.name)
-        .collect();
+    let mut library = Library::open(&root).unwrap();
+    library.delete(gone).expect("delete failed");
+    let names: Vec<_> = open(&root).into_iter().map(|i| i.name).collect();
     assert_eq!(names, ["tall"], "deleted missing item still listed");
 
     // Section: deleting an item removes its file
-    let items = library::open(&root).unwrap();
-    edit::delete(&root, &items[0]).expect("delete failed");
+    let mut library = Library::open(&root).unwrap();
+    library.delete(0).expect("delete failed");
     assert!(!root.join("tall.gif").exists(), "file not deleted");
 }

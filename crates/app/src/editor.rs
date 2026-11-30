@@ -6,11 +6,11 @@ use crate::{pixel, theme};
 use eframe::egui::{self, Align2, Id, Key, Modifiers, Rect, Sense, TextEdit, pos2, vec2};
 use mdp_core::edit::{self, Edit};
 use mdp_core::import::Staged;
-use mdp_core::library::Item;
+use mdp_core::library::{Item, Library};
 use mdp_core::preview::Previews;
 use mdp_core::search;
-use std::collections::{HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::collections::HashSet;
+use std::path::PathBuf;
 use std::time::SystemTime;
 
 /// Room below the media for the inputs, messages and buttons.
@@ -27,9 +27,10 @@ const SUGGESTION: f32 = 11.0;
 pub enum Outcome {
     Stay,
     Back,
-    Saved(Item),
-    /// A new item was saved into the library.
-    Added(Item),
+    /// The edited item was saved.
+    Saved,
+    /// A new item was saved into the library at this index.
+    Added(usize),
     Deleted,
 }
 
@@ -44,7 +45,7 @@ enum Dialog {
 
 /// What the editor works on.
 enum Target {
-    /// Index of a library item in the gallery's items.
+    /// Index of a library item.
     Existing(usize),
     /// Media being added; nothing is in the library until Save.
     New(Staged),
@@ -89,18 +90,18 @@ struct Media {
 }
 
 impl Editor {
-    /// Edit library item `items[item]`, with an optional note above the inputs.
+    /// Edit library item `item`, with an optional note above the inputs.
     pub fn new(
         ctx: &egui::Context,
-        items: &[Item],
+        library: &Library,
         item: usize,
         note: Option<&'static str>,
         cache_dir: Option<PathBuf>,
     ) -> Self {
-        let original = items[item].clone();
+        let original = library.items()[item].clone();
         Self::build(
             ctx,
-            items,
+            library,
             Target::Existing(item),
             original,
             note,
@@ -111,7 +112,7 @@ impl Editor {
     /// Edit media being added, prefilled with what the import suggests.
     pub fn new_item(
         ctx: &egui::Context,
-        items: &[Item],
+        library: &Library,
         staged: Staged,
         cache_dir: Option<PathBuf>,
     ) -> Self {
@@ -125,24 +126,17 @@ impl Editor {
             url: staged.url.clone(),
             missing: false,
         };
-        Self::build(ctx, items, Target::New(staged), original, None, cache_dir)
+        Self::build(ctx, library, Target::New(staged), original, None, cache_dir)
     }
 
     fn build(
         ctx: &egui::Context,
-        items: &[Item],
+        library: &Library,
         target: Target,
         original: Item,
         note: Option<&'static str>,
         cache_dir: Option<PathBuf>,
     ) -> Self {
-        let mut counts: HashMap<&str, usize> = HashMap::new();
-        for tag in items.iter().flat_map(|i| &i.tags) {
-            *counts.entry(tag).or_default() += 1;
-        }
-        let mut library_tags: Vec<(String, usize)> =
-            counts.into_iter().map(|(t, n)| (t.to_owned(), n)).collect();
-        library_tags.sort(); // stable order among tags used equally often
         let tags = original.tags.join(", ");
         let url = original.url.clone().unwrap_or_default();
         let ctx = ctx.clone();
@@ -155,7 +149,7 @@ impl Editor {
             tags,
             url,
             original,
-            library_tags,
+            library_tags: library.tag_counts(),
             picked: None,
             suggestions_hidden: false,
             dialog: None,
@@ -172,7 +166,7 @@ impl Editor {
         }
     }
 
-    /// Index of the edited library item in the gallery's items; `None` for a new item.
+    /// Index of the edited library item; `None` for a new item.
     pub fn item(&self) -> Option<usize> {
         match self.target {
             Target::Existing(i) => Some(i),
@@ -184,7 +178,7 @@ impl Editor {
         [&self.name, &self.tags, &self.url] != self.initial.each_ref()
     }
 
-    pub fn show(&mut self, ui: &mut egui::Ui, items: &[Item], root: &Path) -> Outcome {
+    pub fn show(&mut self, ui: &mut egui::Ui, library: &mut Library) -> Outcome {
         let ctx = ui.ctx().clone();
         let tags_id = ui.scope_id().with("tags");
         let suggestions = self.suggestions(&ctx, tags_id);
@@ -204,7 +198,7 @@ impl Editor {
                 && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));
             // A blocked save still draws the form: a widget left undrawn loses its focus.
             if save {
-                let outcome = self.save(items, root);
+                let outcome = self.save(library);
                 if !matches!(outcome, Outcome::Stay) {
                     return outcome;
                 }
@@ -226,9 +220,9 @@ impl Editor {
         ui.advance_cursor_after_rect(area);
         ui.add_space(8.0);
 
-        let mut outcome = self.form(ui, items, root, tags_id, &suggestions);
+        let mut outcome = self.form(ui, library, tags_id, &suggestions);
         if self.dialog.is_some() {
-            outcome = self.dialog(&ctx, tags_id, items, root);
+            outcome = self.dialog(&ctx, tags_id, library);
         }
         outcome
     }
@@ -249,15 +243,15 @@ impl Editor {
     }
 
     /// Why the typed name can't be saved, if it can't.
-    fn name_error(&self, items: &[Item]) -> Option<&'static str> {
+    fn name_error(&self, library: &Library) -> Option<&'static str> {
         let name = self.name.trim();
         match self.target {
             Target::Existing(i) => (name != self.original.name)
-                .then(|| edit::name_error(name, &self.original.folder, items, Some(i)))
+                .then(|| library.name_error(name, &self.original.folder, Some(i)))
                 .flatten(),
             Target::New(_) => {
                 let folder = edit::folder_path(&self.folder);
-                edit::name_error(name, &folder, items, None)
+                library.name_error(name, &folder, None)
             }
         }
     }
@@ -270,8 +264,8 @@ impl Editor {
     }
 
     /// The edit as typed, or `None` while an input is invalid.
-    fn edit(&self, items: &[Item]) -> Option<Edit> {
-        let name_ok = self.name_error(items).is_none() && self.folder_error().is_none();
+    fn edit(&self, library: &Library) -> Option<Edit> {
+        let name_ok = self.name_error(library).is_none() && self.folder_error().is_none();
         Some(Edit {
             name: name_ok.then(|| self.name.trim().to_owned())?,
             tags: edit::parse_tags(&self.tags),
@@ -279,15 +273,13 @@ impl Editor {
         })
     }
 
-    fn save(&mut self, items: &[Item], root: &Path) -> Outcome {
-        let Some(edit) = self.edit(items) else {
+    fn save(&mut self, library: &mut Library) -> Outcome {
+        let Some(edit) = self.edit(library) else {
             return Outcome::Stay; // the inputs already show why
         };
         let saved = match &self.target {
-            Target::Existing(i) => edit::save(root, items, *i, &edit).map(Outcome::Saved),
-            Target::New(staged) => {
-                edit::add(root, items, staged, &self.folder, &edit).map(Outcome::Added)
-            }
+            Target::Existing(i) => library.save(*i, &edit).map(|()| Outcome::Saved),
+            Target::New(staged) => library.add(staged, &self.folder, &edit).map(Outcome::Added),
         };
         match saved {
             Ok(outcome) => outcome,
@@ -301,8 +293,7 @@ impl Editor {
     fn form(
         &mut self,
         ui: &mut egui::Ui,
-        items: &[Item],
-        root: &Path,
+        library: &mut Library,
         tags_id: Id,
         suggestions: &[String],
     ) -> Outcome {
@@ -350,7 +341,7 @@ impl Editor {
                 theme::DIM,
             );
         });
-        if let Some(e) = self.name_error(items) {
+        if let Some(e) = self.name_error(library) {
             message(ui, e, theme::ERROR);
         }
 
@@ -363,11 +354,18 @@ impl Editor {
         });
         match self.folder_error() {
             Some(e) => message(ui, &e, theme::ERROR),
-            None if new && !root.join(edit::folder_path(&self.folder)).is_dir() => message(
-                ui,
-                "Folder doesn't exist. Will be created on save.",
-                theme::DIM,
-            ),
+            None if new
+                && !library
+                    .root()
+                    .join(edit::folder_path(&self.folder))
+                    .is_dir() =>
+            {
+                message(
+                    ui,
+                    "Folder doesn't exist. Will be created on save.",
+                    theme::DIM,
+                )
+            }
             None => {}
         }
 
@@ -399,9 +397,9 @@ impl Editor {
         ui.add_space(4.0);
         let mut outcome = Outcome::Stay;
         pixel::row(ui, |ui| {
-            let valid = self.edit(items).is_some();
+            let valid = self.edit(library).is_some();
             if pixel::button(ui, "Save", valid).clicked() {
-                outcome = self.save(items, root);
+                outcome = self.save(library);
             }
             ui.add_space(4.0);
             if !new && pixel::button(ui, "Delete", true).clicked() {
@@ -525,7 +523,7 @@ impl Editor {
     }
 
     /// `id` is any id unique to the editor.
-    fn dialog(&mut self, ctx: &egui::Context, id: Id, items: &[Item], root: &Path) -> Outcome {
+    fn dialog(&mut self, ctx: &egui::Context, id: Id, library: &mut Library) -> Outcome {
         let Some(dialog) = self.dialog else {
             return Outcome::Stay;
         };
@@ -570,15 +568,20 @@ impl Editor {
         };
         self.dialog = None;
         match choice {
-            "Save" => self.save(items, root),
+            "Save" => self.save(library),
             "Discard" => Outcome::Back,
-            "Delete" => match edit::delete(root, &self.original) {
-                Ok(()) => Outcome::Deleted,
-                Err(e) => {
-                    self.error = Some(e);
-                    Outcome::Stay
+            "Delete" => {
+                let Target::Existing(i) = self.target else {
+                    return Outcome::Stay; // new items have no Delete button
+                };
+                match library.delete(i) {
+                    Ok(()) => Outcome::Deleted,
+                    Err(e) => {
+                        self.error = Some(e);
+                        Outcome::Stay
+                    }
                 }
-            },
+            }
             _ => Outcome::Stay,
         }
     }

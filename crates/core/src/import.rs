@@ -1,10 +1,10 @@
 //! Getting new media ready for the editor: from a file, clipboard image data or a URL
 //! (direct media links, Tenor pages, Discord CDN). Nothing enters the library until the editor
-//! saves (see [`crate::edit::add`]). Spec: docs/spec/editor.md#add-dialog; HTTP and Tenor
+//! saves (see [`Library::add`]). Spec: docs/spec/editor.md#add-dialog; HTTP and Tenor
 //! choices: docs/DECISIONS.md, "import".
 
 use crate::clipboard::Content;
-use crate::library::Item;
+use crate::library::Library;
 use crate::{index, media};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -196,18 +196,20 @@ pub fn download(url: &str, cancel: &AtomicBool) -> Result<Staged, String> {
     Ok(staged)
 }
 
-/// The library item with the same content as `staged`, if any (spec: such an import is
-/// skipped). Compares lengths first, so only same-length files are hashed.
-pub fn find_duplicate(staged: &Staged, items: &[Item]) -> Option<usize> {
-    let len = std::fs::metadata(&staged.path).ok()?.len();
-    let mut hash = None;
-    items.iter().position(|item| {
-        if item.missing || std::fs::metadata(&item.path).map(|m| m.len()).ok() != Some(len) {
-            return false;
-        }
-        let staged_hash = hash.get_or_insert_with(|| index::hash(&staged.path).ok());
-        staged_hash.is_some() && index::hash(&item.path).ok() == *staged_hash
-    })
+impl Library {
+    /// The item with the same content as `staged`, if any (spec: such an import is skipped).
+    /// Compares lengths first, so only same-length files are hashed.
+    pub fn find_duplicate(&self, staged: &Staged) -> Option<usize> {
+        let len = std::fs::metadata(&staged.path).ok()?.len();
+        let mut hash = None;
+        self.items.iter().position(|item| {
+            if item.missing || std::fs::metadata(&item.path).map(|m| m.len()).ok() != Some(len) {
+                return false;
+            }
+            let staged_hash = hash.get_or_insert_with(|| index::hash(&staged.path).ok());
+            staged_hash.is_some() && index::hash(&item.path).ok() == *staged_hash
+        })
+    }
 }
 
 /// A cancel flag to share with a running import.

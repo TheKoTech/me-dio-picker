@@ -10,7 +10,7 @@ use crate::anim::{Anim, Clock};
 use crate::{pixel, theme};
 use eframe::egui::{self, Align2, Color32, Key, Pos2, Rect, Sense, pos2, text::LayoutJob, vec2};
 use mdp_core::clipboard::Clipboard;
-use mdp_core::library::Item;
+use mdp_core::library::{Item, Library};
 use mdp_core::media;
 use mdp_core::preview::Previews;
 use mdp_core::search;
@@ -52,7 +52,7 @@ enum State {
 }
 
 pub struct Gallery {
-    items: Vec<Item>,
+    library: Library,
     /// Tooltip and accessible name per item.
     labels: Vec<String>,
     /// Another item has the same name, so the card shows the folder too.
@@ -93,15 +93,15 @@ pub struct Gallery {
 }
 
 impl Gallery {
-    pub fn new(ctx: &egui::Context, items: Vec<Item>, cache_dir: Option<PathBuf>) -> Self {
+    pub fn new(ctx: &egui::Context, library: Library, cache_dir: Option<PathBuf>) -> Self {
         let mut gallery = Self {
             labels: Vec::new(),
             repeated: Vec::new(),
             file_names: Vec::new(),
             query: String::new(),
-            shown: (0..items.len()).collect(),
+            shown: (0..library.items().len()).collect(),
             needs_ffmpeg: false,
-            items,
+            library,
             layout: Vec::new(),
             layout_width: None,
             resized_at: None,
@@ -123,42 +123,30 @@ impl Gallery {
         gallery
     }
 
-    pub fn is_empty(&self) -> bool {
-        self.items.is_empty()
+    pub fn library(&self) -> &Library {
+        &self.library
+    }
+
+    /// For the editor's saves and deletes; tell the gallery with [`Self::item_changed`] or
+    /// [`Self::items_shifted`] afterwards.
+    pub fn library_mut(&mut self) -> &mut Library {
+        &mut self.library
     }
 
     pub fn needs_ffmpeg(&self) -> bool {
         self.needs_ffmpeg
     }
 
-    pub fn items(&self) -> &[Item] {
-        &self.items
-    }
-
-    /// Replace item `i` after an edit, keeping the query and scroll position.
-    pub fn update(&mut self, i: usize, item: Item) {
-        self.items[i] = item;
+    /// Item `i` was edited: redraw it, keeping the query and scroll position.
+    pub fn item_changed(&mut self, i: usize) {
         self.slots.remove(&i);
         self.derive();
         self.refilter();
     }
 
-    /// Drop item `i` after a delete, keeping the query and scroll position.
-    pub fn remove(&mut self, i: usize) {
-        self.items.remove(i);
-        self.items_shifted();
-    }
-
-    /// Add a new item at the top (newest first), keeping the query and scroll position.
-    /// Returns its index.
-    pub fn insert(&mut self, item: Item) -> usize {
-        self.items.insert(0, item);
-        self.items_shifted();
-        0
-    }
-
-    /// Item indices changed: start previews afresh so no result lands on the wrong card.
-    fn items_shifted(&mut self) {
+    /// Items were added or deleted, so indices changed: start previews afresh so no result
+    /// lands on the wrong card. Keeps the query and scroll position.
+    pub fn items_shifted(&mut self) {
         self.slots.clear();
         self.previews = previews(&self.ctx, self.cache_dir.clone());
         self.flash = None;
@@ -176,7 +164,7 @@ impl Gallery {
 
     /// Recompute everything that follows from `items`.
     fn derive(&mut self) {
-        let items = &self.items;
+        let items = self.library.items();
         self.repeated = repeated(items);
         self.labels = labels(items, &self.repeated);
         self.file_names = items
@@ -208,7 +196,7 @@ impl Gallery {
             self.refilter();
         }
         if self.shown.is_empty() {
-            if !self.items.is_empty() {
+            if !self.library.items().is_empty() {
                 ui.colored_label(theme::DIM, "No matches");
             }
             return None;
@@ -299,7 +287,7 @@ impl Gallery {
         let items = self
             .file_names
             .iter()
-            .zip(&self.items)
+            .zip(self.library.items())
             .map(|(name, item)| search::Target {
                 name,
                 tags: &item.tags,
@@ -383,7 +371,7 @@ impl Gallery {
     }
 
     fn activate(&mut self, i: usize, url: bool, clipboard: &mut dyn Clipboard) {
-        let item = &self.items[i];
+        let item = &self.library.items()[i];
         let result = match (url, &item.url) {
             (true, None) => Err("No URL"),
             (true, Some(url)) => clipboard.copy_text(url).map_err(|e| {
@@ -409,7 +397,7 @@ impl Gallery {
         let heights = self
             .shown
             .iter()
-            .map(|&i| card_height(&self.items[i], image));
+            .map(|&i| card_height(&self.library.items()[i], image));
         let (layout, height) = masonry(heights, cols, col);
         self.layout = layout;
         self.content_height = height;
@@ -442,10 +430,10 @@ impl Gallery {
         self.previews.set_wanted(keep);
         for &p in visible {
             let i = self.shown[p];
-            if self.items[i].missing {
+            if self.library.items()[i].missing {
                 continue;
             }
-            let r = image_rect(&self.items[i], self.layout[p]);
+            let r = image_rect(&self.library.items()[i], self.layout[p]);
             let size = [
                 (r.width() * pixels_per_point).round() as u32,
                 (r.height() * pixels_per_point).round() as u32,
@@ -464,7 +452,7 @@ impl Gallery {
             };
             let state = State::Pending(old);
             self.slots.insert(i, Slot { size, state });
-            let path = self.items[i].path.clone();
+            let path = self.library.items()[i].path.clone();
             self.previews.request(i, path, size[0], size[1]);
         }
     }
@@ -501,7 +489,7 @@ impl Gallery {
         tab_stop: bool,
     ) -> Card {
         let i = self.shown[p];
-        let item = &self.items[i];
+        let item = &self.library.items()[i];
         let label = &self.labels[i];
         let sense = if tab_stop {
             Sense::click()

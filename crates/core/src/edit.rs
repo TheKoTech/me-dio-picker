@@ -1,10 +1,10 @@
-//! Editing items: input rules (name, folder, tags, URL), saving new and existing items, and
-//! deleting. Spec: docs/spec/editor.md, docs/spec/library.md#items; name rules:
+//! Editing items: input rules (name, folder, tags, URL), and the [`Library`] methods that save
+//! new and existing items and delete them. Spec: docs/spec/editor.md, docs/spec/library.md#items; name rules:
 //! docs/DECISIONS.md, "index".
 
 use crate::import::Staged;
 use crate::index::{self, Entry};
-use crate::library::Item;
+use crate::library::{Item, Library};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -27,7 +27,7 @@ pub struct Edit {
 
 /// Why `name` can't be the name of an item in `folder`, if it can't. `except` is the item
 /// being renamed, which may keep its own name.
-pub fn name_error(
+fn name_error(
     name: &str,
     folder: &Path,
     items: &[Item],
@@ -126,84 +126,111 @@ pub fn parse_url(text: &str) -> Result<Option<String>, &'static str> {
     }
 }
 
-/// Save `edit` to `items[i]`: rename its file when the name changed, then store tags and URL
-/// in the index. Returns the updated item.
-pub fn save(root: &Path, items: &[Item], i: usize, edit: &Edit) -> Result<Item, String> {
-    let item = &items[i];
-    let mut saved = item.clone();
-    if edit.name != item.name {
-        if let Some(e) = name_error(&edit.name, &item.folder, items, Some(i)) {
+impl Library {
+    /// Why `name` can't be the name of an item in `folder`, if it can't. `except` is the item
+    /// being renamed, which may keep its own name.
+    pub fn name_error(
+        &self,
+        name: &str,
+        folder: &Path,
+        except: Option<usize>,
+    ) -> Option<&'static str> {
+        name_error(name, folder, &self.items, except)
+    }
+
+    /// Save `edit` to item `i`: rename its file when the name changed, then store tags and URL
+    /// in the index.
+    pub fn save(&mut self, i: usize, edit: &Edit) -> Result<(), String> {
+        let item = &self.items[i];
+        let mut saved = item.clone();
+        if edit.name != item.name {
+            if let Some(e) = self.name_error(&edit.name, &item.folder, Some(i)) {
+                return Err(e.into());
+            }
+            if item.missing {
+                return Err("The file is missing, so it can't be renamed".into());
+            }
+            let mut file_name = edit.name.clone();
+            if let Some(ext) = item.path.extension() {
+                file_name = format!("{file_name}.{}", ext.to_string_lossy());
+            }
+            let to = item.path.with_file_name(file_name);
+            // Another file (not a library item, or a case-only rename on a case-insensitive disk).
+            let same_file =
+                to.to_string_lossy().to_lowercase() == item.path.to_string_lossy().to_lowercase();
+            if to.exists() && !same_file {
+                return Err("A file with this name already exists".into());
+            }
+            std::fs::rename(&item.path, &to).map_err(|e| format!("Can't rename: {e}"))?;
+            saved.path = to;
+            saved.name = edit.name.clone();
+        }
+        saved.tags = edit.tags.clone();
+        saved.url = edit.url.clone();
+        let stored = store(&self.root, Some(item), &saved);
+        if let Err(e) = stored {
+            if saved.path != item.path {
+                let _ = std::fs::rename(&saved.path, &item.path); // keep file and index in step
+            }
+            return Err(format!("Can't save the index: {e}"));
+        }
+        self.items[i] = saved;
+        Ok(())
+    }
+
+    /// Copy `staged` into `folder` (created when missing) as a new item named by `edit`.
+    /// Returns its index: 0, as the newest item.
+    pub fn add(&mut self, staged: &Staged, folder: &str, edit: &Edit) -> Result<usize, String> {
+        if let Some(e) = folder_error(folder) {
+            return Err(e);
+        }
+        let folder = folder_path(folder);
+        if let Some(e) = self.name_error(&edit.name, &folder, None) {
             return Err(e.into());
         }
-        if item.missing {
-            return Err("The file is missing, so it can't be renamed".into());
-        }
-        let mut file_name = edit.name.clone();
-        if let Some(ext) = item.path.extension() {
-            file_name = format!("{file_name}.{}", ext.to_string_lossy());
-        }
-        let to = item.path.with_file_name(file_name);
-        // Another file (not a library item, or a case-only rename on a case-insensitive disk).
-        let same_file =
-            to.to_string_lossy().to_lowercase() == item.path.to_string_lossy().to_lowercase();
-        if to.exists() && !same_file {
+        let dir = self.root.join(&folder);
+        std::fs::create_dir_all(&dir).map_err(|e| format!("Can't create the folder: {e}"))?;
+        let path = dir.join(format!("{}.{}", edit.name, staged.ext));
+        if path.exists() {
             return Err("A file with this name already exists".into());
         }
-        std::fs::rename(&item.path, &to).map_err(|e| format!("Can't rename: {e}"))?;
-        saved.path = to;
-        saved.name = edit.name.clone();
-    }
-    saved.tags = edit.tags.clone();
-    saved.url = edit.url.clone();
-    let stored = store(root, Some(item), &saved);
-    if let Err(e) = stored {
-        if saved.path != item.path {
-            let _ = std::fs::rename(&saved.path, &item.path); // keep file and index in step
+        std::fs::copy(&staged.path, &path).map_err(|e| format!("Can't copy the file: {e}"))?;
+        let item = Item {
+            name: edit.name.clone(),
+            folder,
+            modified: std::fs::metadata(&path)
+                .and_then(|m| m.modified())
+                .unwrap_or_else(|_| SystemTime::now()),
+            size: staged.size.or_else(|| crate::media::dimensions(&path)),
+            tags: edit.tags.clone(),
+            url: edit.url.clone(),
+            missing: false,
+            path,
+        };
+        if let Err(e) = store(&self.root, None, &item) {
+            let _ = std::fs::remove_file(&item.path); // keep file and index in step
+            return Err(format!("Can't save the index: {e}"));
         }
-        return Err(format!("Can't save the index: {e}"));
+        self.items.insert(0, item);
+        Ok(0)
     }
-    Ok(saved)
-}
 
-/// Copy `staged` into `folder` (created when missing) as a new item named by `edit`.
-pub fn add(
-    root: &Path,
-    items: &[Item],
-    staged: &Staged,
-    folder: &str,
-    edit: &Edit,
-) -> Result<Item, String> {
-    if let Some(e) = folder_error(folder) {
-        return Err(e);
+    /// Delete item `i`'s file and index entry, permanently (spec: no trash in the MVP).
+    pub fn delete(&mut self, i: usize) -> Result<(), String> {
+        let item = &self.items[i];
+        if !item.missing {
+            std::fs::remove_file(&item.path).map_err(|e| format!("Can't delete: {e}"))?;
+        }
+        let mut index = index::load(&self.root).map_err(|e| e.to_string())?;
+        let path = index::relative(&self.root, &item.path);
+        let before = index.entries.len();
+        index.entries.retain(|e| e.path != path);
+        if index.entries.len() != before {
+            index::save(&self.root, &index).map_err(|e| format!("Can't save the index: {e}"))?;
+        }
+        self.items.remove(i);
+        Ok(())
     }
-    let folder = folder_path(folder);
-    if let Some(e) = name_error(&edit.name, &folder, items, None) {
-        return Err(e.into());
-    }
-    let dir = root.join(&folder);
-    std::fs::create_dir_all(&dir).map_err(|e| format!("Can't create the folder: {e}"))?;
-    let path = dir.join(format!("{}.{}", edit.name, staged.ext));
-    if path.exists() {
-        return Err("A file with this name already exists".into());
-    }
-    std::fs::copy(&staged.path, &path).map_err(|e| format!("Can't copy the file: {e}"))?;
-    let item = Item {
-        name: edit.name.clone(),
-        folder,
-        modified: std::fs::metadata(&path)
-            .and_then(|m| m.modified())
-            .unwrap_or_else(|_| SystemTime::now()),
-        size: staged.size.or_else(|| crate::media::dimensions(&path)),
-        tags: edit.tags.clone(),
-        url: edit.url.clone(),
-        missing: false,
-        path,
-    };
-    if let Err(e) = store(root, None, &item) {
-        let _ = std::fs::remove_file(&item.path); // keep file and index in step
-        return Err(format!("Can't save the index: {e}"));
-    }
-    Ok(item)
 }
 
 /// Replace `old`'s index entry with one for `new` (none when it has neither tags nor URL).
@@ -240,21 +267,6 @@ fn store(root: &Path, old: Option<&Item>, new: &Item) -> std::io::Result<()> {
         index.entries.push(entry);
     }
     index::save(root, &index)
-}
-
-/// Delete the item's file and index entry, permanently (spec: no trash in the MVP).
-pub fn delete(root: &Path, item: &Item) -> Result<(), String> {
-    if !item.missing {
-        std::fs::remove_file(&item.path).map_err(|e| format!("Can't delete: {e}"))?;
-    }
-    let mut index = index::load(root).map_err(|e| e.to_string())?;
-    let path = index::relative(root, &item.path);
-    let before = index.entries.len();
-    index.entries.retain(|e| e.path != path);
-    if index.entries.len() != before {
-        index::save(root, &index).map_err(|e| format!("Can't save the index: {e}"))?;
-    }
-    Ok(())
 }
 
 #[cfg(test)]

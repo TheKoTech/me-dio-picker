@@ -1,5 +1,7 @@
 //! The library: one self-contained folder holding the media, its subfolders and the index.
-//! Spec: docs/spec/library.md.
+//! [`Library`] owns the folder and its items; changes to items go through its methods (saving,
+//! adding, deleting in [`crate::edit`], duplicates in [`crate::import`]) so disk and memory stay
+//! in step. Spec: docs/spec/library.md.
 
 use crate::index::{self, Index};
 use crate::media;
@@ -29,7 +31,8 @@ pub struct Item {
     pub name: String,
     /// Subpath relative to the library root; empty for the root.
     pub folder: PathBuf,
-    /// Stands in for "date added" until the index exists.
+    /// Orders items, newest first: the file's modification time, which importing sets to the
+    /// time it was added.
     pub modified: SystemTime,
     /// Pixel size; `None` when it can't be read (broken or missing files).
     pub size: Option<[u32; 2]>,
@@ -41,17 +44,50 @@ pub struct Item {
     pub missing: bool,
 }
 
-/// Create the library folder if needed (spec: created silently on startup), scan it and add
-/// what the index knows: tags and URLs, and indexed items whose file is gone (newest first).
-pub fn open(root: &Path) -> std::io::Result<Vec<Item>> {
-    std::fs::create_dir_all(root)?;
-    let mut index = index::load(root)?;
-    let mut items = scan(root);
-    if attach(root, &mut index, &mut items) {
-        index::save(root, &index)?;
+/// An open library: its folder and every item, newest first.
+#[derive(Debug)]
+pub struct Library {
+    pub(crate) root: PathBuf,
+    pub(crate) items: Vec<Item>,
+}
+
+impl Library {
+    /// Create the library folder if needed (spec: created silently on startup), scan it and add
+    /// what the index knows: tags and URLs, and indexed items whose file is gone.
+    pub fn open(root: &Path) -> std::io::Result<Self> {
+        std::fs::create_dir_all(root)?;
+        let mut index = index::load(root)?;
+        let mut items = scan(root);
+        if attach(root, &mut index, &mut items) {
+            index::save(root, &index)?;
+        }
+        sort_newest_first(&mut items);
+        Ok(Self {
+            root: root.to_path_buf(),
+            items,
+        })
     }
-    sort_newest_first(&mut items);
-    Ok(items)
+
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// Newest first.
+    pub fn items(&self) -> &[Item] {
+        &self.items
+    }
+
+    /// Every tag in the library with the number of items using it, sorted by tag.
+    pub fn tag_counts(&self) -> Vec<(String, usize)> {
+        let mut counts: HashMap<&str, usize> = HashMap::new();
+        for tag in self.items.iter().flat_map(|i| &i.tags) {
+            *counts.entry(tag).or_default() += 1;
+        }
+        let mut tags: Vec<(String, usize)> =
+            counts.into_iter().map(|(t, n)| (t.to_owned(), n)).collect();
+        tags.sort();
+        tags
+    }
 }
 
 /// Give `items` their tags and URL from `index`. An entry whose path has no file follows a file

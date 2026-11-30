@@ -8,8 +8,8 @@ use crate::gallery::Gallery;
 use crate::{pixel, theme};
 use eframe::egui::{self, Event, Id, Key, Modifiers};
 use mdp_core::clipboard::{Clipboard, Content};
-use mdp_core::import::{self, Staged};
-use mdp_core::library::{self, Item};
+use mdp_core::import::Staged;
+use mdp_core::library::Library;
 use std::path::PathBuf;
 use std::sync::mpsc;
 
@@ -24,9 +24,9 @@ pub enum Launch {
     Clipboard,
 }
 
-enum Library {
-    /// The startup scan runs on a background thread so the window shows at once.
-    Scanning(mpsc::Receiver<std::io::Result<Vec<Item>>>),
+enum Opening {
+    /// The startup scan of this folder runs on a background thread so the window shows at once.
+    Scanning(PathBuf, mpsc::Receiver<std::io::Result<Library>>),
     Ready(Box<Gallery>),
     Failed(String),
 }
@@ -34,10 +34,9 @@ enum Library {
 pub struct App {
     query: String,
     focus_search: bool,
-    library_dir: Option<PathBuf>,
     cache_dir: Option<PathBuf>,
     clipboard: Box<dyn Clipboard>,
-    library: Library,
+    library: Opening,
     /// Open editor; the gallery keeps its state (query, scroll, previews) meanwhile.
     editor: Option<Editor>,
     add_dialog: Option<AddDialog>,
@@ -60,15 +59,16 @@ impl App {
         let ctx = &cc.egui_ctx;
         theme::apply(ctx);
         let library = match &library_dir {
-            None => Library::Failed("No pictures folder found".into()),
+            None => Opening::Failed("No pictures folder found".into()),
             Some(dir) => {
                 let (tx, rx) = mpsc::channel();
-                let (dir, ctx) = (dir.clone(), ctx.clone());
+                let ctx = ctx.clone();
+                let root = dir.clone();
                 std::thread::spawn(move || {
-                    let _ = tx.send(library::open(&dir));
+                    let _ = tx.send(Library::open(&root));
                     ctx.request_repaint();
                 });
-                Library::Scanning(rx)
+                Opening::Scanning(dir.clone(), rx)
             }
         };
         let job = match launch {
@@ -80,7 +80,6 @@ impl App {
         Self {
             query: String::new(),
             focus_search: true,
-            library_dir,
             cache_dir,
             clipboard,
             library,
@@ -92,16 +91,16 @@ impl App {
     }
 
     fn poll_scan(&mut self, ctx: &egui::Context) {
-        let Library::Scanning(rx) = &self.library else {
+        let Opening::Scanning(_, rx) = &self.library else {
             return;
         };
         self.library = match rx.try_recv() {
             Err(mpsc::TryRecvError::Empty) => return,
-            Ok(Ok(items)) => {
-                Library::Ready(Box::new(Gallery::new(ctx, items, self.cache_dir.clone())))
+            Ok(Ok(library)) => {
+                Opening::Ready(Box::new(Gallery::new(ctx, library, self.cache_dir.clone())))
             }
-            Ok(Err(e)) => Library::Failed(format!("Can't open the library: {e}")),
-            Err(mpsc::TryRecvError::Disconnected) => Library::Failed("Library scan crashed".into()),
+            Ok(Err(e)) => Opening::Failed(format!("Can't open the library: {e}")),
+            Err(mpsc::TryRecvError::Disconnected) => Opening::Failed("Library scan crashed".into()),
         };
     }
 
@@ -117,7 +116,7 @@ impl App {
     /// such imports are skipped), or the new item. Waits for the scan and for an open editor to
     /// close, so nothing typed there is replaced.
     fn poll_import(&mut self, ctx: &egui::Context) {
-        let (Some(running), Library::Ready(gallery), None) =
+        let (Some(running), Opening::Ready(gallery), None) =
             (&self.import, &self.library, &self.editor)
         else {
             return;
@@ -130,7 +129,7 @@ impl App {
             Ok(None) => {} // file picker cancelled
             Ok(Some(staged)) => {
                 self.add_dialog = None;
-                self.editor = Some(self.editor_for(ctx, gallery.items(), staged));
+                self.editor = Some(self.editor_for(ctx, gallery.library(), staged));
             }
             Err(e) => match &mut self.add_dialog {
                 Some(dialog) => dialog.error = Some(e),
@@ -139,11 +138,11 @@ impl App {
         }
     }
 
-    fn editor_for(&self, ctx: &egui::Context, items: &[Item], staged: Staged) -> Editor {
+    fn editor_for(&self, ctx: &egui::Context, library: &Library, staged: Staged) -> Editor {
         let cache = self.cache_dir.clone();
-        match import::find_duplicate(&staged, items) {
-            Some(i) => Editor::new(ctx, items, i, Some("Already in the library"), cache),
-            None => Editor::new_item(ctx, items, staged, cache),
+        match library.find_duplicate(&staged) {
+            Some(i) => Editor::new(ctx, library, i, Some("Already in the library"), cache),
+            None => Editor::new_item(ctx, library, staged, cache),
         }
     }
 
@@ -255,39 +254,32 @@ impl App {
     }
 
     fn show_editor(&mut self, ui: &mut egui::Ui) {
-        let (Some(editor), Library::Ready(gallery), Some(root)) =
-            (&mut self.editor, &mut self.library, &self.library_dir)
-        else {
+        let (Some(editor), Opening::Ready(gallery)) = (&mut self.editor, &mut self.library) else {
             return;
         };
         let i = editor.item();
-        match (editor.show(ui, gallery.items(), root), i) {
+        match (editor.show(ui, gallery.library_mut()), i) {
             (Outcome::Stay, _) => return,
             (Outcome::Back, Some(i)) => gallery.focus_item(i),
             (Outcome::Back, None) => {}
-            (Outcome::Saved(item), Some(i)) => {
-                gallery.update(i, item);
+            (Outcome::Saved, Some(i)) => {
+                gallery.item_changed(i);
                 gallery.focus_item(i);
             }
-            (Outcome::Added(item), _) => {
-                let i = gallery.insert(item);
+            (Outcome::Added(i), _) => {
+                gallery.items_shifted();
                 gallery.focus_item(i);
             }
-            (Outcome::Deleted, Some(i)) => {
-                gallery.remove(i);
+            (Outcome::Deleted, _) => {
+                gallery.items_shifted();
                 self.focus_search = true;
             }
-            (Outcome::Saved(_) | Outcome::Deleted, None) => {} // only library items are saved or deleted
+            (Outcome::Saved, None) => {} // only library items are saved
         }
         self.editor = None;
     }
 
     fn status(&self) -> Option<String> {
-        let dir = || {
-            self.library_dir
-                .as_ref()
-                .map_or(String::new(), |d| d.display().to_string())
-        };
         if let Some(e) = &self.import_error {
             return Some(e.clone());
         }
@@ -295,11 +287,14 @@ impl App {
             return Some("Importing…".into());
         }
         match &self.library {
-            Library::Scanning(_) => Some(format!("Scanning {}", dir())),
-            Library::Ready(g) if g.is_empty() => Some(format!("Library is empty: {}", dir())),
-            Library::Ready(g) if g.needs_ffmpeg() => Some("Install ffmpeg to play videos".into()),
-            Library::Ready(_) => None,
-            Library::Failed(msg) => Some(msg.clone()),
+            Opening::Scanning(dir, _) => Some(format!("Scanning {}", dir.display())),
+            Opening::Ready(g) if g.library().items().is_empty() => Some(format!(
+                "Library is empty: {}",
+                g.library().root().display()
+            )),
+            Opening::Ready(g) if g.needs_ffmpeg() => Some("Install ffmpeg to play videos".into()),
+            Opening::Ready(_) => None,
+            Opening::Failed(msg) => Some(msg.clone()),
         }
     }
 }
@@ -337,11 +332,11 @@ impl eframe::App for App {
                     };
                     ui.colored_label(color, status);
                 }
-                if let Library::Ready(gallery) = &mut self.library
+                if let Opening::Ready(gallery) = &mut self.library
                     && let Some(i) = gallery.show(ui, &self.query, self.clipboard.as_mut())
                 {
                     let cache = self.cache_dir.clone();
-                    self.editor = Some(Editor::new(ui.ctx(), gallery.items(), i, None, cache));
+                    self.editor = Some(Editor::new(ui.ctx(), gallery.library(), i, None, cache));
                 }
             });
         if self.editor.is_none() {

@@ -7,7 +7,8 @@ use common::{FakeClipboard, place, settle, start, wait_for};
 use eframe::egui::{Key, Modifiers, Role};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use mdp_core::{edit, library};
+use mdp_core::edit;
+use mdp_core::library::Library;
 use std::path::Path;
 
 fn open_with_right_click(harness: &mut Harness<mdp::App>, tile: &str) {
@@ -32,14 +33,14 @@ fn retype(harness: &mut Harness<mdp::App>, label: &str, text: &str) {
 
 /// Give a library item tags before the app starts.
 fn tag(root: &Path, name: &str, tags: &[&str]) {
-    let items = library::open(root).unwrap();
-    let i = items.iter().position(|i| i.name == name).unwrap();
+    let mut library = Library::open(root).unwrap();
+    let i = library.items().iter().position(|i| i.name == name).unwrap();
     let edit = edit::Edit {
         name: name.into(),
         tags: tags.iter().map(|t| t.to_string()).collect(),
         url: None,
     };
-    edit::save(root, &items, i, &edit).unwrap();
+    library.save(i, &edit).unwrap();
 }
 
 #[test]
@@ -210,8 +211,11 @@ fn leaving_with_unsaved_changes_asks_first() {
         harness.query_by_label("Search").is_some(),
         "Discard did not return to the gallery"
     );
-    let items = library::open(&library).unwrap();
-    assert!(items[0].tags.is_empty(), "discarded tags were saved");
+    let items = Library::open(&library).unwrap();
+    assert!(
+        items.items()[0].tags.is_empty(),
+        "discarded tags were saved"
+    );
 }
 
 #[test]
