@@ -188,6 +188,16 @@
       ],
       "status": "done",
       "evidence": "2026-11-29 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK (unit pixel: capitals centred within one screen pixel for ROW/M, ROW/S, SMALL/XS; all e2e tests). Font demo: cargo run --example fonts. Awaiting the user's visual check."
+    },
+    {
+      "id": "feat-020",
+      "name": "Ctrl+N opens Add",
+      "description": "Ctrl+N anywhere in the gallery opens the Add dialog like the Add button; ignored while the dialog or editor is open (docs/spec/gallery.md#keyboard)",
+      "dependencies": [
+        "feat-010"
+      ],
+      "status": "done",
+      "evidence": "2026-11-30 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK (e2e tests/add.rs: Ctrl+N opens the dialog from the search box and from the Add button, query kept after Esc; Ctrl+N with the dialog open keeps the typed URL; checked to fail without the change). Awaiting the user's check."
     }
   ]
 }

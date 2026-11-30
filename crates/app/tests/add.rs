@@ -238,6 +238,15 @@ fn the_add_dialog_refuses_plain_http_and_keeps_the_link() {
         "typed link lost"
     );
 
+    // Section: Ctrl+N while the dialog is open keeps the typed link
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::N);
+    settle(&mut harness);
+    assert_eq!(
+        harness.get_by_label("URL").value().as_deref(),
+        Some("http://example.com/cat.gif"),
+        "Ctrl+N reset the dialog"
+    );
+
     // Section: Esc closes the dialog
     harness.key_press(Key::Escape);
     settle(&mut harness);
@@ -257,5 +266,39 @@ fn an_unsupported_file_from_the_command_line_shows_an_error_in_the_gallery() {
     assert!(
         harness.query_by_label("Search").is_some(),
         "gallery not shown"
+    );
+}
+
+#[test]
+fn ctrl_n_in_the_gallery_opens_the_add_dialog() {
+    let (_tmp, library, _) = setup();
+    let mut harness = start(library, FakeClipboard::default());
+    wait_for(&mut harness, "wide");
+
+    // Section: with the search box focused, and the query kept
+    harness.get_by_label("Search").type_text("wi");
+    settle(&mut harness);
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::N);
+    settle(&mut harness);
+    assert!(
+        harness.query_by_label("Add media").is_some(),
+        "no Add dialog"
+    );
+    harness.key_press(Key::Escape);
+    settle(&mut harness);
+    assert_eq!(
+        harness.get_by_label("Search").value().as_deref(),
+        Some("wi"),
+        "query lost"
+    );
+
+    // Section: with focus elsewhere
+    harness.key_press(Key::Tab); // the Add button
+    settle(&mut harness);
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::N);
+    settle(&mut harness);
+    assert!(
+        harness.query_by_label("Add media").is_some(),
+        "no Add dialog"
     );
 }

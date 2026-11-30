@@ -55,4 +55,6 @@ Tab moves between the search box, the Add button and the grid. Arrows move betwe
 
 `h` `j` `k` `l` work exactly like ← ↓ ↑ → in the grid (with or without modifiers, as the arrows do); in text inputs and dialogs they are plain letters.
 
+Ctrl+N anywhere in the gallery opens the Add dialog, like the Add button.
+
 Enter / Shift+Enter / `E` act on the focused tile. Esc closes the topmost dialog. Returning from the editor keeps the search text and the grid position.

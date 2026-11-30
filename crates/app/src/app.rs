@@ -6,7 +6,7 @@ use crate::add::{Action, AddDialog, Job, Running};
 use crate::editor::{Editor, Outcome};
 use crate::gallery::Gallery;
 use crate::{pixel, theme};
-use eframe::egui::{self, Event, Id, Key};
+use eframe::egui::{self, Event, Id, Key, Modifiers};
 use mdp_core::clipboard::{Clipboard, Content};
 use mdp_core::import::{self, Staged};
 use mdp_core::library::{self, Item};
@@ -202,7 +202,7 @@ impl App {
         }
     }
 
-    /// Search input and the Add button (spec: Tab goes search, Add, grid).
+    /// Search input and the Add button (spec: Tab goes search, Add, grid; Ctrl+N presses Add).
     fn top_bar(&mut self, ui: &mut egui::Ui, search_id: Id) {
         pixel::row(ui, |ui| {
             let width = ui.available_width() - pixel::button_width(ui, "Add") - 4.0;
@@ -221,7 +221,9 @@ impl App {
                 search.request_focus();
             }
             ui.add_space(4.0);
-            if pixel::button(ui, "Add", true).clicked() {
+            let add_key = self.add_dialog.is_none()
+                && ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::N));
+            if pixel::button(ui, "Add", true).clicked() || add_key {
                 self.add_dialog = Some(AddDialog::new());
             }
         });
