@@ -197,7 +197,7 @@
         "feat-010"
       ],
       "status": "done",
-      "evidence": "2026-11-30 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK (e2e tests/add.rs: Ctrl+N opens the dialog from the search box and from the Add button, query kept after Esc; Ctrl+N with the dialog open keeps the typed URL; checked to fail without the change). Awaiting the user's check."
+      "evidence": "2026-11-30 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK (e2e tests/add.rs: Ctrl+N opens the dialog from the search box and from the Add button, query kept after Esc; Ctrl+N with the dialog open keeps the typed URL; checked to fail without the change). User confirmed it works 2026-11-30 and closed it."
     }
   ]
 }

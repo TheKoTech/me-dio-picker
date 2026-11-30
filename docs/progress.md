@@ -18,7 +18,7 @@
 - feat-017 hjkl: done. h j k l move in the grid like the arrows. Confirmed by the user.
 - feat-018 media stops while unfocused: done. Grid and editor media stop on the current frame when the window loses focus and continue from it on focus; no redraws meanwhile. Confirmed by the user.
 - feat-019 type scale: done, awaiting the user's check. Text in XS 14 / S 15 / M 16 / L 19 / XL 22 screen pixels (spec README); button and input height 16 points, media labels 11. Font demo: `cargo run --example fonts`.
-- feat-020 Ctrl+N: done, awaiting the user's check. Ctrl+N anywhere in the gallery opens the Add dialog; does nothing while the dialog or editor is open.
+- feat-020 Ctrl+N: done, confirmed by the user. Ctrl+N anywhere in the gallery opens the Add dialog; does nothing while the dialog or editor is open.
 - Verification gate passes: fmt, clippy, test (e2e tests in `crates/app/tests/` with shared helpers in `tests/common/`, core tests in `crates/core/tests/`). Test media: `tests/fixtures/` (regenerate with `make.sh`).
 - Workstation: Arch Linux, Hyprland (Wayland), 16 cores, Radeon RX 9070, 240 Hz; Rust 1.97.1; ffmpeg 9.1 and ImageMagick installed.
 
