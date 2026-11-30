@@ -2,7 +2,8 @@
 
 mod common;
 
-use egui_kittest::kittest::Queryable;
+use eframe::egui;
+use egui_kittest::kittest::{NodeT, Queryable};
 
 #[test]
 fn typing_right_after_start_goes_into_the_search_box() {
@@ -22,4 +23,33 @@ fn typing_right_after_start_goes_into_the_search_box() {
         Some("cat"),
         "typed text did not reach the search box"
     );
+}
+
+#[test]
+fn header_shows_the_gallery_name_and_disabled_stubs() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut harness = common::start(tmp.path().join("My memes"), Default::default());
+    harness.run();
+
+    // Section: the gallery name is the library folder name, as plain text
+    harness.get_by_label("My memes");
+
+    // Section: unbuilt controls are disabled and say "Not yet" on hover
+    for stub in ["Folders", "▼", "Settings"] {
+        let button = harness.get_by_label(stub);
+        assert!(button.accesskit_node().is_disabled(), "{stub} is enabled");
+        button.hover();
+        harness.run();
+        harness.get_by_label("Not yet");
+    }
+
+    // Section: Shift+Tab from the search box skips the stubs
+    harness.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::Tab);
+    harness.run();
+    for stub in ["Folders", "▼", "Settings"] {
+        assert!(
+            !harness.get_by_label(stub).is_focused(),
+            "{stub} took focus"
+        );
+    }
 }

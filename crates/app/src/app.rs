@@ -5,8 +5,8 @@
 use crate::add::{Action, AddDialog, Job, Running};
 use crate::editor::{Editor, Outcome};
 use crate::gallery::Gallery;
-use crate::{pixel, theme};
-use eframe::egui::{self, Event, Id, Key, Modifiers};
+use crate::{header, pixel, theme};
+use eframe::egui::{self, Event, Id, Key};
 use mdp_core::clipboard::{Clipboard, Content};
 use mdp_core::import::Staged;
 use mdp_core::library::Library;
@@ -32,6 +32,8 @@ enum Opening {
 }
 
 pub struct App {
+    /// Gallery name in the header: the library folder name until galleries have names.
+    name: String,
     query: String,
     focus_search: bool,
     cache_dir: Option<PathBuf>,
@@ -77,7 +79,13 @@ impl App {
             Launch::Pick => Some(Job::Pick),
             Launch::Clipboard => Some(Job::Clipboard(clipboard.read())),
         };
+        let name = library_dir
+            .as_deref()
+            .and_then(|dir| dir.file_name())
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
         Self {
+            name,
             query: String::new(),
             focus_search: true,
             cache_dir,
@@ -201,33 +209,6 @@ impl App {
         }
     }
 
-    /// Search input and the Add button (spec: Tab goes search, Add, grid; Ctrl+N presses Add).
-    fn top_bar(&mut self, ui: &mut egui::Ui, search_id: Id) {
-        pixel::row(ui, |ui| {
-            let width = ui.available_width() - pixel::button_width(ui, "Add") - 4.0;
-            let edit = egui::TextEdit::singleline(&mut self.query)
-                .id(search_id)
-                // Spec: Enter in the search box does nothing (egui would drop focus).
-                .return_key(None)
-                .hint_text(
-                    egui::RichText::new("Query")
-                        .font(theme::font(theme::S))
-                        .color(theme::DIM),
-                );
-            let search = pixel::input(ui, edit, width).accessible_name("Search");
-            // Spec: the search box is focused when the app starts.
-            if std::mem::take(&mut self.focus_search) {
-                search.request_focus();
-            }
-            ui.add_space(4.0);
-            let add_key = self.add_dialog.is_none()
-                && ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::N));
-            if pixel::button(ui, "Add", true).clicked() || add_key {
-                self.add_dialog = Some(AddDialog::new());
-            }
-        });
-    }
-
     fn show_add_dialog(&mut self, ctx: &egui::Context, id: Id) {
         let Some(dialog) = &mut self.add_dialog else {
             return;
@@ -312,7 +293,11 @@ impl eframe::App for App {
                 if self.editor.is_some() {
                     return self.show_editor(ui);
                 }
-                self.top_bar(ui, search_id);
+                let focus = std::mem::take(&mut self.focus_search);
+                let add_open = self.add_dialog.is_some();
+                if header::show(ui, &self.name, &mut self.query, search_id, focus, add_open) {
+                    self.add_dialog = Some(AddDialog::new());
+                }
                 ui.add_space(8.0);
                 if let Some(status) = self.status() {
                     let color = if self.import_error.is_some() {

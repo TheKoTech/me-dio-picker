@@ -19,12 +19,13 @@
 - feat-018 media stops while unfocused: done. Grid and editor media stop on the current frame when the window loses focus and continue from it on focus; no redraws meanwhile. Confirmed by the user.
 - feat-019 type scale: done, awaiting the user's check. Text in XS 14 / S 15 / M 16 / L 19 / XL 22 screen pixels (spec README); button and input height 16 points, media labels 11. Font demo: `cargo run --example fonts`.
 - feat-020 Ctrl+N: done, confirmed by the user. Ctrl+N anywhere in the gallery opens the Add dialog; does nothing while the dialog or editor is open.
+- feat-022 header stubs: done, awaiting the user's check. Row 1: Folders, the gallery name (folder name, plain text, cut with "…"), switcher "▼", Settings; row 2: search and Add (`header.rs`). Unbuilt controls are disabled with a "Not yet" tooltip and skipped by Tab.
 - feat-027 code prep: done. `Library` (core) owns the folder and items and does every save, add and delete; gallery split into `gallery/{mod,card,layout}.rs`; shared `pixel::confirm`, `placeholder`, `cursor_to_end`; module map in docs/architecture.md.
 - Verification gate passes: fmt, clippy, test (e2e tests in `crates/app/tests/` with shared helpers in `tests/common/`, core tests in `crates/core/tests/`). Test media: `tests/fixtures/` (regenerate with `make.sh`).
 - Workstation: Arch Linux, Hyprland (Wayland), 16 cores, Radeon RX 9070, 240 Hz; Rust 1.97.1; ffmpeg 9.1 and ImageMagick installed.
 
 ## Next step
 
-Planned with the user on 2026-11-30 (feat-021): header stubs (feat-022), settings (feat-023), multiple galleries (feat-024), search syntax (feat-025, grill first), folders UI (feat-026, grill first). Start with feat-022; docs/architecture.md says where each part goes. Specs: docs/spec/gallery.md#header, settings.md, galleries.md, cli.md.
+Planned with the user on 2026-11-30 (feat-021): header stubs (feat-022), settings (feat-023), multiple galleries (feat-024), search syntax (feat-025, grill first), folders UI (feat-026, grill first). feat-022 is done; next is feat-023 (settings); docs/architecture.md says where each part goes. Specs: docs/spec/gallery.md#header, settings.md, galleries.md, cli.md.
 
-Also open: The user checks the type scale in the app (feat-019). feat-010 confirmed by the user (Imgur 403 and Klipy timeouts are host behaviour). Also confirmed: message spacing (feat-011), video tiles (feat-006), scroll position kept after the editor. Still unchecked by the user: the dialog flicker fix (feat-015, resize with a dialog open). Icons wait for the user's design (docs/spec/future.md). Packaging is in the backlog (docs/spec/future.md) until the user asks for it.
+Also open: The user checks the header (feat-022) and the type scale in the app (feat-019). feat-010 confirmed by the user (Imgur 403 and Klipy timeouts are host behaviour). Also confirmed: message spacing (feat-011), video tiles (feat-006), scroll position kept after the editor. Still unchecked by the user: the dialog flicker fix (feat-015, resize with a dialog open). Icons wait for the user's design (docs/spec/future.md). Packaging is in the backlog (docs/spec/future.md) until the user asks for it.

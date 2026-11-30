@@ -226,8 +226,8 @@
       "dependencies": [
         "feat-027"
       ],
-      "status": "planned",
-      "evidence": ""
+      "status": "done",
+      "evidence": "2026-11-30 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK (new e2e test in tests/startup.rs: the folder name shows in the header; Folders, ▼ and Settings are disabled with a 'Not yet' tooltip; Shift+Tab from search skips them; existing Tab-order tests still pass). Awaiting the user's check."
     },
     {
       "id": "feat-023",

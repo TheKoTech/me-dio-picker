@@ -5,6 +5,7 @@ mod anim;
 mod app;
 mod editor;
 mod gallery;
+mod header;
 mod pixel;
 pub mod theme;
 

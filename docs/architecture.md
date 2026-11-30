@@ -25,8 +25,9 @@ How the code is laid out and who owns what. Product behaviour: [spec/](spec/READ
 | Module | For |
 |---|---|
 | `main` | Command line → `Launch`, window options. |
-| `app` | `App`: which view shows, the search query, Ctrl+V routing, the running import, the status line. |
+| `app` | `App`: which view shows, the gallery name, the search query, Ctrl+V routing, the running import, the status line. |
 | `gallery/` | `mod`: grid state, filtering, input. `card`: drawing one card. `layout`: columns, masonry, arrow-key moves (pure geometry, unit-tested). |
+| `header` | The two header rows above the grid: Folders, gallery name, switcher, Settings; search and Add. |
 | `editor` | The editor view; returns an `Outcome` each frame. |
 | `add` | The Add dialog and the background import job (`Running`). |
 | `anim` | Decoded frames as textures, and the clock that stops while the window is unfocused. |
@@ -44,7 +45,6 @@ How the code is laid out and who owns what. Product behaviour: [spec/](spec/READ
 
 ## Where planned features go
 
-- **Header** (feat-022): `app/src/header.rs` draws both header rows; `App::top_bar` moves there.
 - **Settings** (feat-023):
   - `core/src/config.rs`: device settings in `~/.config/mdp/` and library settings in `.me-dio-picker/`.
   - `app/src/settings.rs`: the view.
