@@ -42,16 +42,7 @@ impl Gallery {
         );
 
         let image = image_rect(item, r);
-        let placeholder = |text: &str| {
-            pixel::stepped_frame(&painter, image, 2.0, theme::DIM);
-            painter.text(
-                image.center(),
-                Align2::CENTER_CENTER,
-                text,
-                theme::font(theme::M),
-                theme::DIM,
-            );
-        };
+        let placeholder = |text: &str| pixel::placeholder(&painter, image, 2.0, text);
         let mut until_next = match self.slots.get(&i).map(|s| &s.state) {
             _ if item.missing => {
                 placeholder("missing image");
@@ -157,17 +148,19 @@ fn one_line(ui: &egui::Ui, mut job: LayoutJob, width: f32) -> Arc<egui::Galley> 
     ui.painter().layout_job(job)
 }
 
+/// Width of a small label over media (`theme::XS` text with 4 points each side).
+fn small_width(ui: &egui::Ui, text: &str) -> f32 {
+    let galley = ui
+        .painter()
+        .layout_no_wrap(text.into(), theme::font(theme::XS), theme::BG);
+    galley.size().x.round() + 8.0
+}
+
 /// "Edit" in the media's top-right corner, shown on hover or focus. Mouse only: `E` is the
 /// keyboard way, so the grid stays one Tab stop. Returns whether it was clicked.
 fn edit_button(ui: &mut egui::Ui, i: usize, image: Rect) -> bool {
     let text = "Edit";
-    let width = ui
-        .painter()
-        .layout_no_wrap(text.into(), theme::font(theme::XS), theme::BG)
-        .size()
-        .x
-        .round()
-        + 8.0;
+    let width = small_width(ui, text);
     let rect = Rect::from_min_size(
         pos2(image.max.x - width - 2.0, image.min.y + 2.0),
         vec2(width, pixel::SMALL),
@@ -198,13 +191,7 @@ fn edit_button(ui: &mut egui::Ui, i: usize, image: Rect) -> bool {
 
 /// Inverted text centred on the media. A real label, so screen readers (and tests) see it.
 fn flash_label(ui: &mut egui::Ui, r: Rect, text: &str) {
-    let width = ui
-        .painter()
-        .layout_no_wrap(text.into(), theme::font(theme::XS), theme::BG)
-        .size()
-        .x
-        .round()
-        + 8.0;
+    let width = small_width(ui, text);
     let pos = pos2(
         (r.center().x - width / 2.0).round(),
         (r.center().y - pixel::SMALL / 2.0).round(),

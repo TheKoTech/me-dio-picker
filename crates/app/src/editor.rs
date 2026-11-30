@@ -463,12 +463,7 @@ impl Editor {
             format!("{done}, {tag}, ")
         };
         self.picked = None;
-        let mut state = egui::text_edit::TextEditState::load(ctx, tags_id).unwrap_or_default();
-        let end = egui::text::CCursor::new(self.tags.chars().count());
-        state
-            .cursor
-            .set_char_range(Some(egui::text_selection::CCursorRange::one(end)));
-        state.store(ctx, tags_id);
+        pixel::cursor_to_end(ctx, tags_id, &self.tags);
         ctx.memory_mut(|m| m.request_focus(tags_id));
     }
 
@@ -528,41 +523,22 @@ impl Editor {
             return Outcome::Stay;
         };
         let focus = std::mem::take(&mut self.focus_dialog);
-        let mut choice = None;
-        let modal = pixel::modal(ctx, id.with("dialog")).show(ctx, |ui| {
-            let (text, buttons): (String, &[&str]) = match dialog {
-                Dialog::Leave => (
-                    "Save changes before leaving?".into(),
-                    &["Save", "Discard", "Keep editing"],
-                ),
-                Dialog::Discard => (
-                    "Discard this new item?".into(),
-                    &["Discard", "Keep editing"],
-                ),
-                Dialog::Delete => (
-                    format!("Delete {} permanently?", self.original.name),
-                    &["Delete", "Cancel"],
-                ),
-            };
-            ui.label(text);
-            ui.add_space(8.0);
-            pixel::row(ui, |ui| {
-                for &button in buttons {
-                    let resp = pixel::button(ui, button, true);
-                    // Spec: the safe choice has focus, so a stray Enter changes nothing.
-                    if focus && button == *buttons.last().unwrap() {
-                        resp.request_focus();
-                    }
-                    if resp.clicked() {
-                        choice = Some(button);
-                    }
-                    ui.add_space(4.0);
-                }
-            });
-        });
-        if modal.should_close() {
-            choice = choice.or(Some("Keep editing")); // Esc or a click beside the dialog
-        }
+        let (text, buttons): (String, &[&str]) = match dialog {
+            Dialog::Leave => (
+                "Save changes before leaving?".into(),
+                &["Save", "Discard", "Keep editing"],
+            ),
+            Dialog::Discard => (
+                "Discard this new item?".into(),
+                &["Discard", "Keep editing"],
+            ),
+            Dialog::Delete => (
+                format!("Delete {} permanently?", self.original.name),
+                &["Delete", "Cancel"],
+            ),
+        };
+        // Spec: the safe choice (last) has focus, so a stray Enter changes nothing.
+        let choice = pixel::confirm(ctx, id.with("dialog"), &text, buttons, focus);
         let Some(choice) = choice else {
             return Outcome::Stay;
         };
@@ -592,16 +568,7 @@ impl Media {
     /// whole steps, so pixels stay sharp.
     fn show(&mut self, ui: &egui::Ui, item: &Item, area: Rect) {
         let p = ui.painter();
-        let placeholder = |text: &str| {
-            pixel::stepped_frame(p, area, 3.0, theme::DIM);
-            p.text(
-                area.center(),
-                Align2::CENTER_CENTER,
-                text,
-                theme::font(theme::M),
-                theme::DIM,
-            );
-        };
+        let placeholder = |text: &str| pixel::placeholder(p, area, 3.0, text);
         if item.missing {
             return placeholder("missing image");
         }

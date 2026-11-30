@@ -43,6 +43,63 @@ pub fn modal(ctx: &egui::Context, id: egui::Id) -> egui::Modal {
     egui::Modal::new(id).area(area)
 }
 
+/// A question with buttons in a [`modal`]. The last button is the safe choice: it gets focus
+/// when `focus` is set (on the frame the dialog opens), so a stray Enter changes nothing, and Esc
+/// or a click beside the dialog picks it too. Returns the picked button.
+pub fn confirm(
+    ctx: &egui::Context,
+    id: egui::Id,
+    text: &str,
+    buttons: &[&'static str],
+    focus: bool,
+) -> Option<&'static str> {
+    let safe = *buttons.last()?;
+    let mut choice = None;
+    let modal = modal(ctx, id).show(ctx, |ui| {
+        ui.label(text);
+        ui.add_space(8.0);
+        row(ui, |ui| {
+            for &button in buttons {
+                let resp = self::button(ui, button, true);
+                if focus && button == safe {
+                    resp.request_focus();
+                }
+                if resp.clicked() {
+                    choice = Some(button);
+                }
+                ui.add_space(4.0);
+            }
+        });
+    });
+    if modal.should_close() {
+        choice = choice.or(Some(safe));
+    }
+    choice
+}
+
+/// Put the text cursor of input `id` at the end of `text`.
+pub fn cursor_to_end(ctx: &egui::Context, id: egui::Id, text: &str) {
+    let mut state = egui::text_edit::TextEditState::load(ctx, id).unwrap_or_default();
+    let end = egui::text::CCursor::new(text.chars().count());
+    state
+        .cursor
+        .set_char_range(Some(egui::text_selection::CCursorRange::one(end)));
+    state.store(ctx, id);
+}
+
+/// A dim frame with dim text in the middle, where media can't be shown ("missing image", "?")
+/// or is still decoding (no text).
+pub fn placeholder(p: &Painter, rect: Rect, steps: f32, text: &str) {
+    stepped_frame(p, rect, steps, theme::DIM);
+    p.text(
+        rect.center(),
+        egui::Align2::CENTER_CENTER,
+        text,
+        theme::font(theme::M),
+        theme::DIM,
+    );
+}
+
 /// Line top for `size` text whose capitals sit in the vertical middle of `rect`.
 pub fn text_top(rect: Rect, size: f32) -> f32 {
     snap(rect.min.y + (rect.height() - size * CAP_HEIGHT) / 2.0 - size * CAP_TOP)

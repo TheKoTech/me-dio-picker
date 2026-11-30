@@ -193,7 +193,7 @@ impl App {
                     text_paste(text);
                 } else {
                     self.query.push_str(&text.replace('\n', " "));
-                    end_cursor(ctx, search_id, &self.query);
+                    pixel::cursor_to_end(ctx, search_id, &self.query);
                     self.focus_search = true;
                 }
             }
@@ -297,16 +297,6 @@ impl App {
             Opening::Failed(msg) => Some(msg.clone()),
         }
     }
-}
-
-/// Put the text cursor of input `id` at the end of `text`.
-fn end_cursor(ctx: &egui::Context, id: Id, text: &str) {
-    let mut state = egui::text_edit::TextEditState::load(ctx, id).unwrap_or_default();
-    let end = egui::text::CCursor::new(text.chars().count());
-    state
-        .cursor
-        .set_char_range(Some(egui::text_selection::CCursorRange::one(end)));
-    state.store(ctx, id);
 }
 
 impl eframe::App for App {
