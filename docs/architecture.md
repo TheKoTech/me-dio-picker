@@ -1,0 +1,58 @@
+# Architecture
+
+How the code is laid out and who owns what. Product behaviour: [spec/](spec/README.md); why each choice: [DECISIONS.md](DECISIONS.md).
+
+## Crates
+
+- **`mdp-core`** (`crates/core`): everything that doesn't draw: the library on disk, the index, search, import, media decoding. No egui, so Android can reuse it later.
+- **`mdp`** (`crates/app`): the egui app and the `mdp` binary. A library too, so the e2e tests (`crates/app/tests/`) drive the real `App`.
+
+## Core modules
+
+| Module | For |
+|---|---|
+| `library` | `Library` (an open library: root folder plus items, newest first) and `Item`. Opening scans the folder and attaches what the index knows. Every change to items goes through `Library` methods, so disk and memory stay in step. |
+| `index` | The on-disk index (`.me-dio-picker/index.json`): format, load, atomic save, content hashes. |
+| `edit` | Input rules (names, folders, tags, URLs) and the `Library` methods `save`, `add`, `delete`, `name_error`. |
+| `import` | Getting media ready for the editor (`Staged`): file, clipboard, download, Tenor. Also `Library::find_duplicate`. |
+| `search` | Ranking items for the query; tag suggestions. |
+| `media` | Supported formats, pixel sizes, frame decoding (ffmpeg for video). |
+| `preview` | `Previews`: background decoding at a requested size, with the QOI disk cache. |
+| `clipboard` | The `Clipboard` trait (the tests fake it) and the system clipboard. |
+
+## App modules
+
+| Module | For |
+|---|---|
+| `main` | Command line → `Launch`, window options. |
+| `app` | `App`: which view shows, the search query, Ctrl+V routing, the running import, the status line. |
+| `gallery/` | `mod`: grid state, filtering, input. `card`: drawing one card. `layout`: columns, masonry, arrow-key moves (pure geometry, unit-tested). |
+| `editor` | The editor view; returns an `Outcome` each frame. |
+| `add` | The Add dialog and the background import job (`Running`). |
+| `anim` | Decoded frames as textures, and the clock that stops while the window is unfocused. |
+| `pixel` | Pixel widgets and helpers: button, input, row, modal, `confirm`, placeholder, text metrics. |
+| `theme` | Colours, font, type scale, zoom (the unit rule). |
+
+## Ownership and data flow
+
+- `App` owns the library state (`Opening`: scanning, ready with a `Gallery`, or failed), the query, the open editor and the Add dialog.
+- `Gallery` owns the `Library` plus view state: matching items (`shown`), card layout, preview slots, focus.
+- The editor borrows the library from the gallery each frame (`gallery.library_mut()`) and saves through it. `App` then tells the gallery what changed: `item_changed(i)` or `items_shifted()`.
+- Items are identified by their index in `Library::items()`. Adding or deleting shifts the indices, so the gallery restarts its preview decoding.
+- Background work (the scan, imports, preview decoding) runs on threads that report through channels and `request_repaint`; the UI polls them each frame. Nothing blocks a frame except the short hashing noted in [TODO.md](TODO.md).
+- Errors shown to the user are plain `String`s written for the user.
+
+## Where planned features go
+
+- **Header** (feat-022): `app/src/header.rs` draws both header rows; `App::top_bar` moves there.
+- **Settings** (feat-023):
+  - `core/src/config.rs`: device settings in `~/.config/mdp/` and library settings in `.me-dio-picker/`.
+  - `app/src/settings.rs`: the view.
+  - `App` gets a `View` enum (gallery, editor, settings) in place of `editor: Option<Editor>`.
+  - The minimum column width becomes a parameter of `layout::columns`.
+- **Galleries** (feat-024):
+  - The gallery list lives in `core::config`.
+  - Switching drops the `Gallery` and opens the next `Library` like at startup.
+  - `app/src/galleries.rs`: the switcher popup, the first-start screen and the name form. "Remove from the list?" uses `pixel::confirm`.
+- **Search syntax** (feat-025): a query parser in `core::search`; `search::Target` gains the folder.
+- **Folders** (feat-026): `Library` methods for moving items and creating folders; a sidebar module in the app.

@@ -10,7 +10,7 @@ This is a Bay-synced repository: load the `workstation` skill. Cargo, builds, te
 
 1. `workstation.info`, then `git log --oneline -5`.
 2. Read [docs/progress.md](docs/progress.md) (current state, next step) and [docs/feature_list.json](docs/feature_list.json) (feature status and evidence). Work on one feature at a time.
-3. Read what the feature touches: [docs/spec/](docs/spec/README.md) for product behaviour, [docs/DECISIONS.md](docs/DECISIONS.md) for technical choices, [docs/TODO.md](docs/TODO.md) for open questions.
+3. Read what the feature touches: [docs/architecture.md](docs/architecture.md) for where code lives, [docs/spec/](docs/spec/README.md) for product behaviour, [docs/DECISIONS.md](docs/DECISIONS.md) for technical choices, [docs/TODO.md](docs/TODO.md) for open questions.
 
 ## Who decides
 
@@ -39,6 +39,8 @@ Run through `workstation.exec` from the repository root, in this order, and fix 
 `cargo clippy` already compiles everything, so there is no separate build step. Record the checks that ran, and their results, in `docs/feature_list.json` `evidence`. `spikes/` is outside the workspace and not part of the gate.
 
 ## Layout
+
+Module map, ownership and where planned features go: [docs/architecture.md](docs/architecture.md).
 
 - `crates/core` (`mdp-core`): UI-free logic: library folder, index, search, media pipeline.
 - `crates/app` (`mdp`): the egui app and the `mdp` binary; `src/theme.rs` holds the pixel theme and its unit rule; `assets/` holds the font and the user's icons (white SVGs, tinted when drawn).

@@ -210,11 +210,21 @@
       "evidence": "Four grilling rounds with the user on 2026-11-30; order settled: header stubs, settings, galleries, search syntax, folders"
     },
     {
+      "id": "feat-027",
+      "name": "Code prep",
+      "description": "Behaviour-preserving cleanup before settings and galleries: core Library owns folder and items, gallery split into mod/card/layout, shared pixel helpers (confirm, placeholder, cursor_to_end), docs/architecture.md (docs/DECISIONS.md, code structure)",
+      "dependencies": [
+        "feat-021"
+      ],
+      "status": "done",
+      "evidence": "2026-11-30 on the workstation, after each of the 3 refactor commits: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK (same tests as before, all pass)."
+    },
+    {
       "id": "feat-022",
       "name": "Header stubs",
       "description": "Gallery header row with the Folders button, gallery name (plain text), switcher button, spacer and Settings; search and Add on row 2; unbuilt controls disabled with a 'Not yet' tooltip (docs/spec/gallery.md#header)",
       "dependencies": [
-        "feat-021"
+        "feat-027"
       ],
       "status": "planned",
       "evidence": ""
