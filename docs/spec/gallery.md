@@ -13,6 +13,7 @@ The default view, shown when the app opens.
 - Row 1: the Folders sidebar button, the gallery name input group ([galleries.md](galleries.md#header-name-input)), the switcher button, a spacer, the Settings button ([settings.md](settings.md)). Row 2: search and Add.
 - All are text buttons until the user's icon design exists. The switcher reads "▼" (the font has no "▾").
 - A gallery name too long for the row is cut with "…".
+- Settings opens the settings view ([settings.md](settings.md)).
 - Controls whose feature isn't built yet are shown disabled and dimmed with a "Not yet" tooltip; until multi-gallery exists the name is plain text (the folder name).
 - Tab order: name input, Save, switcher, Settings, search, Add, grid (Folders joins first once it works). The search box is still focused at start.
 

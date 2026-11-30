@@ -6,8 +6,6 @@ use crate::{pixel, theme};
 use eframe::egui::{Key, Rect, pos2, vec2};
 use mdp_core::library::Item;
 
-/// Narrowest card (column) in points; columns widen to fill the window (see [`columns`]).
-pub(super) const MIN_COL: f32 = 140.0;
 pub(super) const GAP: f32 = 6.0;
 /// Space between a card's border and its content.
 pub(super) const INSET: f32 = 4.0;
@@ -36,10 +34,11 @@ pub(super) fn image_rect(item: &Item, card: Rect) -> Rect {
     )
 }
 
-/// Spec: as many columns of at least [`MIN_COL`] as fit in `width`, widened to fill it; one
-/// narrower column when even that doesn't fit. Returns the count and the width, in whole points.
-pub(super) fn columns(width: f32) -> (usize, f32) {
-    let cols = ((width + GAP) / (MIN_COL + GAP)).floor().max(1.0);
+/// Spec: as many columns of at least `min_col` points (a setting) as fit in `width`, widened to
+/// fill it; one narrower column when even that doesn't fit. Returns the count and the width, in
+/// whole points.
+pub(super) fn columns(width: f32, min_col: f32) -> (usize, f32) {
+    let cols = ((width + GAP) / (min_col + GAP)).floor().max(1.0);
     let col = ((width + GAP) / cols - GAP).floor();
     (cols as usize, col.max(2.0 * INSET + 1.0))
 }
@@ -175,7 +174,7 @@ mod tests {
         let heights = short_tiles
             .iter()
             .map(|&n| (n * 8 + (n - 1) * GAP as u32) as f32);
-        masonry(heights, columns as usize, MIN_COL).0
+        masonry(heights, columns as usize, 140.0).0
     }
 
     /// Item number as drawn (1-based) after pressing `key` on item `from`, with no remembered line.
@@ -198,14 +197,16 @@ mod tests {
     #[test]
     fn columns_fill_the_width_from_a_140_point_minimum() {
         // Exactly two minimum columns and a gap.
-        assert_eq!(columns(286.0), (2, 140.0));
+        assert_eq!(columns(286.0, 140.0), (2, 140.0));
         // One point short of a third column: the two widen to fill the row.
-        assert_eq!(columns(431.0), (2, 212.0));
-        assert_eq!(columns(432.0), (3, 140.0));
+        assert_eq!(columns(431.0, 140.0), (2, 212.0));
+        assert_eq!(columns(432.0, 140.0), (3, 140.0));
         // Whole points: 1000 + 6 over 6 columns leaves 167.67 - 6, so 161 and 4 points spare.
-        assert_eq!(columns(1000.0), (6, 161.0));
+        assert_eq!(columns(1000.0, 140.0), (6, 161.0));
         // Narrower than the minimum: one column as wide as the window.
-        assert_eq!(columns(100.0), (1, 100.0));
+        assert_eq!(columns(100.0, 140.0), (1, 100.0));
+        // A wider minimum (setting): 1000 points hold 4 columns of 200.
+        assert_eq!(columns(1000.0, 200.0), (4, 245.0));
     }
 
     #[test]

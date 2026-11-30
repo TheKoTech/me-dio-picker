@@ -76,9 +76,30 @@ pub fn start_with(
     clipboard: FakeClipboard,
     launch: mdp::Launch,
 ) -> Harness<'static, mdp::App> {
+    build(library, clipboard, launch, None)
+}
+
+/// Start the app with its settings saved in `config`.
+pub fn start_with_config(library: PathBuf, config: PathBuf) -> Harness<'static, mdp::App> {
+    build(
+        library,
+        FakeClipboard::default(),
+        mdp::Launch::Gallery,
+        Some(config),
+    )
+}
+
+fn build(
+    library: PathBuf,
+    clipboard: FakeClipboard,
+    launch: mdp::Launch,
+    config: Option<PathBuf>,
+) -> Harness<'static, mdp::App> {
     Harness::builder()
         .with_size([800.0, 600.0])
-        .build_eframe(move |cc| mdp::App::new(cc, Some(library), None, Box::new(clipboard), launch))
+        .build_eframe(move |cc| {
+            mdp::App::new(cc, Some(library), None, config, Box::new(clipboard), launch)
+        })
 }
 
 /// Step the app until `label` shows up; the scan and decoding run on background threads.

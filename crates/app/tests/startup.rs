@@ -35,7 +35,7 @@ fn header_shows_the_gallery_name_and_disabled_stubs() {
     harness.get_by_label("My memes");
 
     // Section: unbuilt controls are disabled and say "Not yet" on hover
-    for stub in ["Folders", "▼", "Settings"] {
+    for stub in ["Folders", "▼"] {
         let button = harness.get_by_label(stub);
         assert!(button.accesskit_node().is_disabled(), "{stub} is enabled");
         button.hover();
@@ -43,13 +43,8 @@ fn header_shows_the_gallery_name_and_disabled_stubs() {
         harness.get_by_label("Not yet");
     }
 
-    // Section: Shift+Tab from the search box skips the stubs
+    // Section: Shift+Tab from the search box skips the stubs and lands on Settings
     harness.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::Tab);
     harness.run();
-    for stub in ["Folders", "▼", "Settings"] {
-        assert!(
-            !harness.get_by_label(stub).is_focused(),
-            "{stub} took focus"
-        );
-    }
+    assert!(harness.get_by_label("Settings").is_focused());
 }

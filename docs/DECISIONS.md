@@ -2,6 +2,15 @@
 
 Agent-made technical and architectural choices; the user may override any of them. Entry format: what was chosen, why, what was rejected. Newest first. Split into `docs/decisions/<topic>.md` when this file grows.
 
+## 2026-11-30: settings (feat-023)
+
+- **Format: JSON**, `~/.config/mdp/config.json` (`directories::ProjectDirs`), with `serde(default)` so missing fields take defaults and older files load. JSON because `serde_json` is already used for the index. Rejected: TOML (one more dependency for two values; reconsider if users hand-edit the file a lot).
+- **Damaged file:** defaults for this run plus a message in the gallery; the file is only overwritten when the user changes a setting. Out-of-range widths are clamped on load.
+- **Saving:** after every change, atomically (`index::write_atomic`, shared with the index).
+- **Library settings** (`.me-dio-picker/`) wait for feat-024: the gallery name is their only content.
+- **`App::view`** is an enum (gallery, editor, settings) instead of `Option<Editor>`; imports wait for the gallery view. `allow_http` is passed into `import::download`/`from_clipboard` rather than read from a global.
+- **`pixel::checkbox`**: the box is a 16-point stepped square, inverted on hover and focus like buttons, with a filled square inside when ticked.
+
 ## 2026-11-30: code structure before settings and galleries (feat-027)
 
 - **`Library` owns the folder and its items** (`mdp_core::library`). Saving, adding, deleting and the duplicate check are its methods and update the items in memory as well as on disk. Before, each call took `(root, items, i)` separately, the root lived in `App` and the items in `Gallery`, and `App` copied saved items back into the gallery by hand. Switching galleries (feat-024) now means replacing one value. Rejected: stable item ids instead of indices; indices work, and adding or deleting already restarts previews. Revisit when folders can move items.

@@ -21,6 +21,7 @@ fn the_add_dialog_holds_still_on_odd_window_sizes() {
                 cc,
                 Some(library),
                 None,
+                None,
                 Box::new(FakeClipboard::default()),
                 mdp::Launch::Gallery,
             )

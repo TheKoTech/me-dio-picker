@@ -40,6 +40,7 @@ fn main() -> eframe::Result {
                 cc,
                 mdp_core::library::default_dir(),
                 mdp_core::preview::default_cache_dir(),
+                mdp_core::config::default_path(),
                 Box::new(mdp_core::clipboard::System::new()),
                 launch,
             )))

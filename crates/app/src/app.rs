@@ -1,13 +1,16 @@
-//! Top-level app state and views: the gallery (docs/spec/gallery.md), the Add dialog, and an
-//! item's editor (docs/spec/editor.md), which replaces the gallery while open. Also routes
-//! Ctrl+V, which eframe leaves to the app (see `main.rs`).
+//! Top-level app state and views: the gallery (docs/spec/gallery.md), the Add dialog, an item's
+//! editor (docs/spec/editor.md) and the settings (docs/spec/settings.md); the last two replace
+//! the gallery while open. Also routes Ctrl+V, which eframe leaves to the app (see `main.rs`).
 
 use crate::add::{Action, AddDialog, Job, Running};
-use crate::editor::{Editor, Outcome};
+use crate::editor::{self, Editor};
 use crate::gallery::Gallery;
+use crate::header::Press;
+use crate::settings::{self, Settings};
 use crate::{header, pixel, theme};
 use eframe::egui::{self, Event, Id, Key};
 use mdp_core::clipboard::{Clipboard, Content};
+use mdp_core::config::{self, Config};
 use mdp_core::import::Staged;
 use mdp_core::library::Library;
 use std::path::PathBuf;
@@ -31,6 +34,14 @@ enum Opening {
     Failed(String),
 }
 
+/// What replaces the gallery, if anything. The gallery keeps its state (query, scroll,
+/// previews) meanwhile.
+enum View {
+    Gallery,
+    Editor(Box<Editor>),
+    Settings(Settings),
+}
+
 pub struct App {
     /// Gallery name in the header: the library folder name until galleries have names.
     name: String,
@@ -39,8 +50,12 @@ pub struct App {
     cache_dir: Option<PathBuf>,
     clipboard: Box<dyn Clipboard>,
     library: Opening,
-    /// Open editor; the gallery keeps its state (query, scroll, previews) meanwhile.
-    editor: Option<Editor>,
+    view: View,
+    config: Config,
+    /// Where the config is saved; `None` keeps settings for this run only.
+    config_path: Option<PathBuf>,
+    /// Why the config couldn't be read or saved.
+    config_error: Option<String>,
     add_dialog: Option<AddDialog>,
     /// One import at a time; its result opens the editor.
     import: Option<Running>,
@@ -50,11 +65,13 @@ pub struct App {
 
 impl App {
     /// `library_dir` is created when missing; `cache_dir` holds preview frames (`None` disables the cache);
-    /// copy actions and pastes use `clipboard`.
+    /// `config_path` holds the settings (`None`: defaults, not saved); copy actions and pastes
+    /// use `clipboard`.
     pub fn new(
         cc: &eframe::CreationContext,
         library_dir: Option<PathBuf>,
         cache_dir: Option<PathBuf>,
+        config_path: Option<PathBuf>,
         mut clipboard: Box<dyn Clipboard>,
         launch: Launch,
     ) -> Self {
@@ -72,6 +89,15 @@ impl App {
                 });
                 Opening::Scanning(dir.clone(), rx)
             }
+        };
+        let (config, config_error) = match config_path.as_deref().map(config::load) {
+            None => (Config::default(), None),
+            Some(Ok(config)) => (config, None),
+            // Not saved over until a setting changes, so a hand-edited file isn't lost.
+            Some(Err(e)) => (
+                Config::default(),
+                Some(format!("Can't read the settings: {e}")),
+            ),
         };
         let job = match launch {
             Launch::Gallery => None,
@@ -91,9 +117,12 @@ impl App {
             cache_dir,
             clipboard,
             library,
-            editor: None,
+            view: View::Gallery,
             add_dialog: None,
-            import: job.map(|job| Running::start(ctx, job)),
+            import: job.map(|job| Running::start(ctx, job, config.allow_http)),
+            config,
+            config_path,
+            config_error,
             import_error: None,
         }
     }
@@ -117,15 +146,15 @@ impl App {
             running.cancel();
         }
         self.import_error = None;
-        self.import = Some(Running::start(ctx, job));
+        self.import = Some(Running::start(ctx, job, self.config.allow_http));
     }
 
     /// Open the editor for a finished import: the library item with the same content (spec:
-    /// such imports are skipped), or the new item. Waits for the scan and for an open editor to
-    /// close, so nothing typed there is replaced.
+    /// such imports are skipped), or the new item. Waits for the scan and for the gallery view, so
+    /// nothing typed in the editor is replaced.
     fn poll_import(&mut self, ctx: &egui::Context) {
-        let (Some(running), Opening::Ready(gallery), None) =
-            (&self.import, &self.library, &self.editor)
+        let (Some(running), Opening::Ready(gallery), View::Gallery) =
+            (&self.import, &self.library, &self.view)
         else {
             return;
         };
@@ -137,7 +166,7 @@ impl App {
             Ok(None) => {} // file picker cancelled
             Ok(Some(staged)) => {
                 self.add_dialog = None;
-                self.editor = Some(self.editor_for(ctx, gallery.library(), staged));
+                self.view = View::Editor(Box::new(self.editor_for(ctx, gallery.library(), staged)));
             }
             Err(e) => match &mut self.add_dialog {
                 Some(dialog) => dialog.error = Some(e),
@@ -188,12 +217,12 @@ impl App {
             return;
         }
         let text_paste = |text: String| ctx.input_mut(|i| i.events.push(Event::Paste(text)));
+        let gallery = matches!(self.view, View::Gallery);
         match self.clipboard.read() {
-            // Editor: text into the focused input; media would replace what is being edited.
-            Content::Text(text) if self.editor.is_some() || self.add_dialog.is_some() => {
-                text_paste(text)
-            }
-            _ if self.editor.is_some() => {}
+            // Editor and settings: text into the focused input; media would replace what is
+            // being edited.
+            Content::Text(text) if !gallery || self.add_dialog.is_some() => text_paste(text),
+            _ if !gallery => {}
             Content::Empty => {}
             // Gallery: text always goes to the search box, its only input.
             Content::Text(text) => {
@@ -235,7 +264,9 @@ impl App {
     }
 
     fn show_editor(&mut self, ui: &mut egui::Ui) {
-        let (Some(editor), Opening::Ready(gallery)) = (&mut self.editor, &mut self.library) else {
+        use editor::Outcome;
+        let (View::Editor(editor), Opening::Ready(gallery)) = (&mut self.view, &mut self.library)
+        else {
             return;
         };
         let i = editor.item();
@@ -257,11 +288,34 @@ impl App {
             }
             (Outcome::Saved, None) => {} // only library items are saved
         }
-        self.editor = None;
+        self.view = View::Gallery;
+    }
+
+    fn show_settings(&mut self, ui: &mut egui::Ui) {
+        let View::Settings(view) = &mut self.view else {
+            return;
+        };
+        match view.show(ui, &mut self.config) {
+            settings::Outcome::Stay => {}
+            settings::Outcome::Changed => {
+                let saved = self
+                    .config_path
+                    .as_deref()
+                    .map(|p| config::save(p, &self.config));
+                self.config_error = match saved {
+                    Some(Err(e)) => Some(format!("Can't save the settings: {e}")),
+                    _ => None,
+                };
+            }
+            settings::Outcome::Back => {
+                self.view = View::Gallery;
+                self.focus_search = true;
+            }
+        }
     }
 
     fn status(&self) -> Option<String> {
-        if let Some(e) = &self.import_error {
+        if let Some(e) = self.import_error.as_ref().or(self.config_error.as_ref()) {
             return Some(e.clone());
         }
         if self.import.is_some() && self.add_dialog.is_none() {
@@ -290,17 +344,31 @@ impl eframe::App for App {
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(theme::BG).inner_margin(8))
             .show(root, |ui| {
-                if self.editor.is_some() {
-                    return self.show_editor(ui);
+                match self.view {
+                    View::Editor(_) => return self.show_editor(ui),
+                    View::Settings(_) => {
+                        self.show_settings(ui);
+                        if let Some(e) = &self.config_error {
+                            ui.add_space(8.0);
+                            ui.colored_label(theme::ERROR, e);
+                        }
+                        return;
+                    }
+                    View::Gallery => {}
                 }
                 let focus = std::mem::take(&mut self.focus_search);
                 let add_open = self.add_dialog.is_some();
-                if header::show(ui, &self.name, &mut self.query, search_id, focus, add_open) {
-                    self.add_dialog = Some(AddDialog::new());
+                match header::show(ui, &self.name, &mut self.query, search_id, focus, add_open) {
+                    Some(Press::Add) => self.add_dialog = Some(AddDialog::new()),
+                    Some(Press::Settings) => {
+                        self.view = View::Settings(Settings::new(&self.config));
+                        return;
+                    }
+                    None => {}
                 }
                 ui.add_space(8.0);
                 if let Some(status) = self.status() {
-                    let color = if self.import_error.is_some() {
+                    let color = if self.import_error.is_some() || self.config_error.is_some() {
                         theme::ERROR
                     } else {
                         theme::DIM
@@ -308,13 +376,24 @@ impl eframe::App for App {
                     ui.colored_label(color, status);
                 }
                 if let Opening::Ready(gallery) = &mut self.library
-                    && let Some(i) = gallery.show(ui, &self.query, self.clipboard.as_mut())
+                    && let Some(i) = gallery.show(
+                        ui,
+                        &self.query,
+                        self.config.min_column_width as f32,
+                        self.clipboard.as_mut(),
+                    )
                 {
                     let cache = self.cache_dir.clone();
-                    self.editor = Some(Editor::new(ui.ctx(), gallery.library(), i, None, cache));
+                    self.view = View::Editor(Box::new(Editor::new(
+                        ui.ctx(),
+                        gallery.library(),
+                        i,
+                        None,
+                        cache,
+                    )));
                 }
             });
-        if self.editor.is_none() {
+        if matches!(self.view, View::Gallery) {
             self.show_add_dialog(&ctx, search_id.with("add"));
         }
     }

@@ -26,7 +26,8 @@ pub struct Running {
 }
 
 impl Running {
-    pub fn start(ctx: &egui::Context, job: Job) -> Self {
+    /// `allow_http`: the setting of that name, for downloads.
+    pub fn start(ctx: &egui::Context, job: Job, allow_http: bool) -> Self {
         let (tx, rx) = mpsc::channel();
         let cancel = import::cancel_flag();
         let downloading = matches!(job, Job::Url(_));
@@ -35,8 +36,10 @@ impl Running {
             let result = match job {
                 Job::File(path) => import::from_file(&path).map(Some),
                 Job::Pick => pick().map(|p| import::from_file(&p)).transpose(),
-                Job::Clipboard(content) => import::from_clipboard(content, &flag).map(Some),
-                Job::Url(url) => import::download(&url, &flag).map(Some),
+                Job::Clipboard(content) => {
+                    import::from_clipboard(content, allow_http, &flag).map(Some)
+                }
+                Job::Url(url) => import::download(&url, allow_http, &flag).map(Some),
             };
             let _ = tx.send(result);
             ctx.request_repaint();

@@ -66,6 +66,8 @@ pub struct Gallery {
     /// Card rect per grid position, relative to the grid's top-left corner.
     layout: Vec<Rect>,
     layout_width: Option<f32>,
+    /// Minimum column width (setting) the layout was made with.
+    min_col: f32,
     /// When the width last changed, so previews wait until it holds still.
     resized_at: Option<Instant>,
     /// Last frame's visible part of the grid (content coordinates), to keep its place on resize.
@@ -104,6 +106,7 @@ impl Gallery {
             library,
             layout: Vec::new(),
             layout_width: None,
+            min_col: 0.0,
             resized_at: None,
             viewport: None,
             current_focused: false,
@@ -183,11 +186,13 @@ impl Gallery {
             && !media::ffmpeg_available();
     }
 
-    /// Draw the grid. Returns the item whose editor was asked for.
+    /// Draw the grid with columns of at least `min_col` points (setting). Returns the item whose
+    /// editor was asked for.
     pub fn show(
         &mut self,
         ui: &mut egui::Ui,
         query: &str,
+        min_col: f32,
         clipboard: &mut dyn Clipboard,
     ) -> Option<usize> {
         let new_query = self.query != query;
@@ -215,8 +220,10 @@ impl Gallery {
         self.upload(ui.ctx());
         let width = ui.available_width().floor();
         let mut area = egui::ScrollArea::vertical().auto_shrink(false);
-        if self.layout_width != Some(width) {
-            // Spec: a resize keeps the focused card, else the top card, where it was in the view.
+        if self.layout_width != Some(width) || self.min_col != min_col {
+            // Spec: a resize (or a new column width) keeps the focused card, else the top card,
+            // where it was in the view.
+            self.min_col = min_col;
             let resized = self.layout_width.is_some();
             let anchor = self
                 .viewport
@@ -392,7 +399,7 @@ impl Gallery {
     }
 
     fn relayout(&mut self, width: f32) {
-        let (cols, col) = columns(width);
+        let (cols, col) = columns(width, self.min_col);
         let image = col - 2.0 * INSET;
         let heights = self
             .shown

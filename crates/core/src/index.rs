@@ -42,13 +42,22 @@ pub fn load(root: &Path) -> io::Result<Index> {
     }
 }
 
-/// Write then rename, so a crash never leaves a half-written index.
 pub fn save(root: &Path, index: &Index) -> io::Result<()> {
-    let dir = root.join(DIR);
-    std::fs::create_dir_all(&dir)?;
-    let tmp = dir.join(format!("{FILE}.tmp{}", std::process::id()));
-    std::fs::write(&tmp, serde_json::to_vec_pretty(index)?)?;
-    std::fs::rename(tmp, dir.join(FILE))
+    write_atomic(
+        &root.join(DIR).join(FILE),
+        &serde_json::to_vec_pretty(index)?,
+    )
+}
+
+/// Write then rename, so a crash never leaves a half-written file. Creates missing folders.
+pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let mut tmp = path.as_os_str().to_owned();
+    tmp.push(format!(".tmp{}", std::process::id()));
+    std::fs::write(&tmp, bytes)?;
+    std::fs::rename(tmp, path)
 }
 
 pub fn hash(path: &Path) -> io::Result<String> {

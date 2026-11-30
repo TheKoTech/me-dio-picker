@@ -195,6 +195,55 @@ pub fn button(ui: &mut Ui, text: &str, enabled: bool) -> Response {
     resp
 }
 
+/// One line of `theme::M` text, [`ROW`] high so it lines up with inputs and buttons in a row.
+/// Painted only, like the editor's labels: the input next to it carries the accessible name.
+pub fn text(ui: &mut Ui, text: &str, color: Color32) {
+    let galley = ui
+        .painter()
+        .layout_no_wrap(text.into(), theme::font(theme::M), color);
+    let (rect, _) = ui.allocate_exact_size(vec2(galley.size().x.ceil(), ROW), Sense::hover());
+    let top = text_top(rect, theme::M);
+    ui.painter().galley(pos2(rect.min.x, top), galley, color);
+}
+
+/// A box that is ticked or not, then `text`; clicking either (or Space/Enter on it) toggles.
+/// Inverted box on hover and focus, like [`button`].
+pub fn checkbox(ui: &mut Ui, checked: &mut bool, text: &str) -> Response {
+    let label = ui
+        .painter()
+        .layout_no_wrap(text.into(), theme::font(theme::M), theme::ACCENT);
+    let size = vec2(ROW + 6.0 + label.size().x.ceil(), ROW);
+    let (rect, mut resp) = ui.allocate_exact_size(size, Sense::click());
+    let rect = rect.round();
+    if resp.clicked() {
+        *checked = !*checked;
+        resp.mark_changed();
+    }
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, *checked, text));
+    let p = ui.painter();
+    let square = Rect::from_min_size(rect.min, vec2(ROW, ROW));
+    let hot = resp.hovered() || resp.has_focus();
+    let (fill, ink) = if hot {
+        (theme::ACCENT, theme::BG)
+    } else {
+        (theme::BG, theme::ACCENT)
+    };
+    stepped_fill(p, square, 3.0, fill);
+    stepped_frame(p, square, 3.0, theme::ACCENT);
+    if *checked {
+        stepped_fill(p, square.shrink(4.0), 2.0, ink);
+    }
+    p.galley(
+        pos2(square.max.x + 6.0, text_top(rect, theme::M)),
+        label,
+        theme::ACCENT,
+    );
+    if resp.has_focus() {
+        brackets(p, square, 4.0, theme::ACCENT);
+    }
+    resp
+}
+
 fn px(p: &Painter, x: f32, y: f32, w: f32, h: f32, c: Color32) {
     p.rect_filled(Rect::from_min_size(pos2(x, y), vec2(w, h)), 0.0, c);
 }

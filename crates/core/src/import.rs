@@ -91,19 +91,24 @@ pub fn from_image(rgba: &[u8], size: [u32; 2], name: Option<String>) -> Result<S
 
 /// What the clipboard holds, ready for the editor. An image that came with its link is
 /// downloaded from it, which keeps a GIF animated; the pixels are the fallback.
-pub fn from_clipboard(content: Content, cancel: &AtomicBool) -> Result<Staged, String> {
+/// `allow_http` is the setting of that name (see [`download`]).
+pub fn from_clipboard(
+    content: Content,
+    allow_http: bool,
+    cancel: &AtomicBool,
+) -> Result<Staged, String> {
     match content {
         Content::Files(files) => from_file(&files[0]),
         Content::Image { rgba, size, source } => {
             if let Some(url) = &source
-                && let Ok(staged) = download(url, cancel)
+                && let Ok(staged) = download(url, allow_http, cancel)
             {
                 return Ok(staged);
             }
             let name = source.as_deref().and_then(name_from_url);
             from_image(&rgba, size, name)
         }
-        Content::Text(text) if is_link(text.trim()) => download(text.trim(), cancel),
+        Content::Text(text) if is_link(text.trim()) => download(text.trim(), allow_http, cancel),
         Content::Text(_) | Content::Empty => Err("The clipboard has no file, image or link".into()),
     }
 }
@@ -115,9 +120,11 @@ pub fn is_link(text: &str) -> bool {
 }
 
 /// Download the media `url` points to. Tenor pages give their GIF. Setting `cancel` stops it.
-pub fn download(url: &str, cancel: &AtomicBool) -> Result<Staged, String> {
+/// Only `https://` links unless `allow_http` (the setting of that name).
+pub fn download(url: &str, allow_http: bool, cancel: &AtomicBool) -> Result<Staged, String> {
     let url = url.trim();
-    if !url.to_lowercase().starts_with("https://") {
+    let lower = url.to_lowercase();
+    if !(lower.starts_with("https://") || allow_http && lower.starts_with("http://")) {
         return Err("Only https:// links can be downloaded".into());
     }
     let agent: ureq::Agent = ureq::Agent::config_builder()
@@ -350,7 +357,10 @@ mod tests {
 
     #[test]
     fn plain_http_is_not_downloaded() {
-        let err = download("http://example.com/a.gif", &AtomicBool::new(false)).unwrap_err();
+        let err = download("http://example.com/a.gif", false, &AtomicBool::new(false)).unwrap_err();
         assert_eq!(err, "Only https:// links can be downloaded");
+        // The setting lets it through to the download, which fails here (nothing listens).
+        let err = download("http://127.0.0.1:1/a.gif", true, &AtomicBool::new(false)).unwrap_err();
+        assert!(err.starts_with("Download failed"), "{err}");
     }
 }

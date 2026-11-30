@@ -1,14 +1,21 @@
 //! The gallery header (docs/spec/gallery.md#header). Row 1: Folders, the gallery name, the
 //! switcher and Settings; row 2: search and Add. Controls whose feature isn't built yet are
 //! disabled with a "Not yet" tooltip; disabled buttons aren't focusable, so Tab skips them.
+//! Shortcuts: Ctrl+N presses Add, Ctrl+, presses Settings.
 
 use crate::{pixel, theme};
 use eframe::egui::{self, Id, Key, Modifiers, Ui, pos2, vec2};
 
 const GAP: f32 = 4.0;
 
-/// Draw both rows. `name` is the gallery name (the library folder name for now). Returns true
-/// when Add is pressed (button or Ctrl+N; `add_open` ignores Ctrl+N while the dialog is open).
+pub enum Press {
+    Add,
+    Settings,
+}
+
+/// Draw both rows. `name` is the gallery name (the library folder name for now). Returns the
+/// button pressed, by click or shortcut; `add_open` ignores the shortcuts while the Add dialog
+/// is open.
 pub fn show(
     ui: &mut Ui,
     name: &str,
@@ -16,7 +23,10 @@ pub fn show(
     search_id: Id,
     focus_search: bool,
     add_open: bool,
-) -> bool {
+) -> Option<Press> {
+    let shortcut =
+        |ui: &mut Ui, key| !add_open && ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, key));
+    let mut press = None;
     pixel::row(ui, |ui| {
         stub(ui, "Folders");
         ui.add_space(GAP);
@@ -25,7 +35,9 @@ pub fn show(
         ui.add_space(GAP);
         stub(ui, "▼");
         ui.add_space(ui.available_width() - pixel::button_width(ui, "Settings"));
-        stub(ui, "Settings");
+        if pixel::button(ui, "Settings", true).clicked() || shortcut(ui, Key::Comma) {
+            press = Some(Press::Settings);
+        }
     });
     ui.add_space(GAP);
     pixel::row(ui, |ui| {
@@ -44,10 +56,11 @@ pub fn show(
             search.request_focus();
         }
         ui.add_space(GAP);
-        let add_key = !add_open && ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::N));
-        pixel::button(ui, "Add", true).clicked() || add_key
-    })
-    .inner
+        if pixel::button(ui, "Add", true).clicked() || shortcut(ui, Key::N) {
+            press = Some(Press::Add);
+        }
+    });
+    press
 }
 
 /// A disabled button for a feature that isn't built yet.

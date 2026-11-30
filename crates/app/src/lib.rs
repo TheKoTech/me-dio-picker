@@ -7,6 +7,7 @@ mod editor;
 mod gallery;
 mod header;
 mod pixel;
+mod settings;
 pub mod theme;
 
 pub use app::{App, Launch};
