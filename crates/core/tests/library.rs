@@ -37,10 +37,16 @@ fn opening_a_library_lists_its_media_newest_first() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path().join("Me Dio Gallery");
 
-    // Section: a missing library folder is created and starts empty
-    let items = open(&root);
-    assert!(root.is_dir(), "missing library folder was not created");
-    assert!(items.is_empty(), "new library is not empty");
+    // Section: a missing library folder is an error and is never recreated
+    let Err(err) = Library::open(&root) else {
+        panic!("missing folder opened");
+    };
+    assert_eq!(err.kind(), std::io::ErrorKind::NotFound);
+    assert!(!root.exists(), "missing library folder was recreated");
+
+    // Section: an empty folder is an empty library
+    std::fs::create_dir(&root).unwrap();
+    assert!(open(&root).is_empty(), "new library is not empty");
 
     // Section: media in subfolders is found, other and hidden files are not
     place("square.jpg", &root.join("square.jpg"), 40);

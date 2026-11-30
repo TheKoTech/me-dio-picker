@@ -89,16 +89,28 @@ pub fn start_with_config(library: PathBuf, config: PathBuf) -> Harness<'static, 
     )
 }
 
+/// Start with `library` as the open gallery; its folder is created when missing.
 fn build(
     library: PathBuf,
     clipboard: FakeClipboard,
     launch: mdp::Launch,
     config: Option<PathBuf>,
 ) -> Harness<'static, mdp::App> {
+    std::fs::create_dir_all(&library).unwrap();
+    start_gallery(Some(library), config, clipboard, launch)
+}
+
+/// Start the app with `gallery` (or the last one in `config`) as is: nothing is created.
+pub fn start_gallery(
+    gallery: Option<PathBuf>,
+    config: Option<PathBuf>,
+    clipboard: FakeClipboard,
+    launch: mdp::Launch,
+) -> Harness<'static, mdp::App> {
     Harness::builder()
         .with_size([800.0, 600.0])
         .build_eframe(move |cc| {
-            mdp::App::new(cc, Some(library), None, config, Box::new(clipboard), launch)
+            mdp::App::new(cc, gallery, None, config, Box::new(clipboard), launch)
         })
 }
 

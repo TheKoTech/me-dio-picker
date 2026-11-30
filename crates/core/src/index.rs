@@ -6,8 +6,8 @@ use serde::{Deserialize, Serialize};
 use std::io;
 use std::path::{Component, Path};
 
-/// Hidden, so the scan skips it.
-const DIR: &str = ".me-dio-picker";
+/// Hidden, so the scan skips it. Library settings live here too (`crate::config`).
+pub(crate) const DIR: &str = ".me-dio-picker";
 const FILE: &str = "index.json";
 
 #[derive(Debug, Default, Serialize, Deserialize)]

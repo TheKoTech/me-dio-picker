@@ -7,14 +7,16 @@ use eframe::egui::Role;
 use egui_kittest::kittest::{NodeT, Queryable};
 
 #[test]
-fn a_missing_library_folder_is_created_and_shown_empty() {
+fn an_empty_library_says_so() {
     let tmp = tempfile::tempdir().unwrap();
     let library = tmp.path().join("Me Dio Gallery");
     let mut harness = start(library.clone(), FakeClipboard::default());
 
-    let empty = format!("Library is empty: {}", library.display());
+    let empty = format!(
+        "Library is empty: {}",
+        library.canonicalize().unwrap().display()
+    );
     wait_for(&mut harness, &empty);
-    assert!(library.is_dir(), "library folder was not created");
 }
 
 #[test]

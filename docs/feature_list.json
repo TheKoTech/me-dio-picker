@@ -227,7 +227,7 @@
         "feat-027"
       ],
       "status": "done",
-      "evidence": "2026-11-30 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK (new e2e test in tests/startup.rs: the folder name shows in the header; Folders, ▼ and Settings are disabled with a 'Not yet' tooltip; Shift+Tab from search skips them; existing Tab-order tests still pass). Awaiting the user's check."
+      "evidence": "2026-11-30 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK (new e2e test in tests/startup.rs: the folder name shows in the header; Folders, ▼ and Settings are disabled with a 'Not yet' tooltip; Shift+Tab from search skips them; existing Tab-order tests still pass). User checked it 2026-12-01: looks good. Confirmed."
     },
     {
       "id": "feat-023",
@@ -237,17 +237,17 @@
         "feat-022"
       ],
       "status": "done",
-      "evidence": "2026-11-30 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK, 3 runs (core config: defaults, round trip, clamping, damaged file is an error; core import: http allowed by the setting reaches the download; layout: columns with a 200 minimum; e2e tests/settings.rs: Ctrl+, opens with nothing focused, digits only, invalid width keeps the saved one, valid width saved and widens cards, focus loss restores the text, Esc returns with the search kept and focused, checkbox saved and read on the next start, Ctrl+, ignored with the Add dialog open, damaged file reported and kept; startup: Shift+Tab from search reaches Settings). Digit filter and focus-loss reset checked to fail without their code. Awaiting the user's check."
+      "evidence": "2026-11-30 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK, 3 runs (core config: defaults, round trip, clamping, damaged file is an error; core import: http allowed by the setting reaches the download; layout: columns with a 200 minimum; e2e tests/settings.rs: Ctrl+, opens with nothing focused, digits only, invalid width keeps the saved one, valid width saved and widens cards, focus loss restores the text, Esc returns with the search kept and focused, checkbox saved and read on the next start, Ctrl+, ignored with the Add dialog open, damaged file reported and kept; startup: Shift+Tab from search reaches Settings). Digit filter and focus-loss reset checked to fail without their code. User checked it 2026-12-01: looks good. Confirmed."
     },
     {
       "id": "feat-024",
       "name": "Multiple galleries",
-      "description": "No default folder; first-start screen; gallery name in library settings with header input + Save; switcher popup (Ctrl+O) with list, remove, Add gallery…; missing galleries; --gallery and 'No gallery available' (docs/spec/galleries.md, docs/spec/cli.md)",
+      "description": "No default folder; first-start screen; gallery name in library settings with header input + Save; switcher popup (Ctrl+O) with list, remove, Add gallery…; missing galleries; repeated names told apart by path; --gallery by name or path; 'No gallery available' and 'Folder not found' for imports (docs/spec/galleries.md, docs/spec/cli.md)",
       "dependencies": [
         "feat-023"
       ],
-      "status": "planned",
-      "evidence": ""
+      "status": "done",
+      "evidence": "2026-12-01 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK, 76 tests, 3 runs (core config: gallery lookup by path and by a name only one has, repeated names refused for --gallery, library settings file, name trimming; core library: a missing folder is NotFound and not recreated; main: import with no gallery / missing folder / unknown --gallery name; e2e tests/galleries.rs: first start with focused Choose folder…, Name dialog prefilled and Create writes the name and opens, listed folder switches, folder with settings joins under a repeated name, header name saves on Enter, resets on Esc and when Tab leaves the group but not on Tab to Save, Ctrl+O lists with current marked and focused, missing gallery disabled, Down+Enter switches and resets the search, × asks with Cancel focused and removes, missing last gallery shows Folder not found with only the switcher and Settings). Name reset checked to fail without its code. Not covered: the real system folder picker. Awaiting the user's check."
     },
     {
       "id": "feat-025",

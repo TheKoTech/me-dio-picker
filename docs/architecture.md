@@ -18,17 +18,18 @@ How the code is laid out and who owns what. Product behaviour: [spec/](spec/READ
 | `search` | Ranking items for the query; tag suggestions. |
 | `media` | Supported formats, pixel sizes, frame decoding (ffmpeg for video). |
 | `preview` | `Previews`: background decoding at a requested size, with the QOI disk cache. |
-| `config` | Device settings (`~/.config/mdp/config.json`): load, save, defaults. |
+| `config` | Device settings (`~/.config/mdp/config.json`) with the gallery list and the last gallery; library settings (`.me-dio-picker/settings.json`: the gallery name); `--gallery` lookup. |
 | `clipboard` | The `Clipboard` trait (the tests fake it) and the system clipboard. |
 
 ## App modules
 
 | Module | For |
 |---|---|
-| `main` | Command line → `Launch`, window options. |
+| `main` | Command line → `--gallery` and `Launch`; errors that exit before a window (no gallery, folder missing, unknown name); window options. |
 | `app` | `App`: which view shows (`View`: gallery, editor, settings), the settings and their file, the gallery name, the search query, Ctrl+V routing, the running import, the status line. |
 | `gallery/` | `mod`: grid state, filtering, input. `card`: drawing one card. `layout`: columns, masonry, arrow-key moves (pure geometry, unit-tested). |
-| `header` | The two header rows above the grid: Folders, gallery name, switcher, Settings; search and Add. |
+| `header` | The two header rows above the grid: Folders, the gallery name input and Save, switcher, Settings; search and Add. Only the switcher and Settings when the gallery's folder is missing. |
+| `galleries` | First-start screen, folder picker thread, the Name dialog for a new gallery, the switcher popup. |
 | `settings` | The settings view; edits the `Config` and tells `App` to save it. |
 | `editor` | The editor view; returns an `Outcome` each frame. |
 | `add` | The Add dialog and the background import job (`Running`). |
@@ -38,18 +39,15 @@ How the code is laid out and who owns what. Product behaviour: [spec/](spec/READ
 
 ## Ownership and data flow
 
-- `App` owns the library state (`Opening`: scanning, ready with a `Gallery`, or failed), the query, the `Config`, the view (gallery, editor or settings) and the Add dialog. The gallery gets the minimum column width each frame and relayouts when it changes.
+- `App` owns the library state (`Opening`: no gallery yet, folder missing, scanning, ready with a `Gallery`, or failed), the query, the `Config`, the view (gallery, editor or settings) and the Add dialog. The gallery gets the minimum column width each frame and relayouts when it changes.
 - `Gallery` owns the `Library` plus view state: matching items (`shown`), card layout, preview slots, focus.
 - The editor borrows the library from the gallery each frame (`gallery.library_mut()`) and saves through it. `App` then tells the gallery what changed: `item_changed(i)` or `items_shifted()`.
+- Switching galleries (`App::switch`) drops the `Gallery` and opens the next `Library` like at startup; `config.last` is the open gallery. A missing folder is never recreated (`Library::open` returns `NotFound`).
 - Items are identified by their index in `Library::items()`. Adding or deleting shifts the indices, so the gallery restarts its preview decoding.
 - Background work (the scan, imports, preview decoding) runs on threads that report through channels and `request_repaint`; the UI polls them each frame. Nothing blocks a frame except the short hashing noted in [TODO.md](TODO.md).
 - Errors shown to the user are plain `String`s written for the user.
 
 ## Where planned features go
 
-- **Galleries** (feat-024):
-  - The gallery list and last gallery go in `core::config::Config`; library settings (the name) in `.me-dio-picker/` next to the index (`index::write_atomic` for saving).
-  - Switching drops the `Gallery` and opens the next `Library` like at startup.
-  - `app/src/galleries.rs`: the switcher popup, the first-start screen and the name form. "Remove from the list?" uses `pixel::confirm`.
 - **Search syntax** (feat-025): a query parser in `core::search`; `search::Target` gains the folder.
 - **Folders** (feat-026): `Library` methods for moving items and creating folders; a sidebar module in the app.

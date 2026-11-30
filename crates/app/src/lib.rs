@@ -4,6 +4,7 @@ mod add;
 mod anim;
 mod app;
 mod editor;
+mod galleries;
 mod gallery;
 mod header;
 mod pixel;

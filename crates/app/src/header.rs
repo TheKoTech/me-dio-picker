@@ -1,49 +1,92 @@
-//! The gallery header (docs/spec/gallery.md#header). Row 1: Folders, the gallery name, the
-//! switcher and Settings; row 2: search and Add. Controls whose feature isn't built yet are
-//! disabled with a "Not yet" tooltip; disabled buttons aren't focusable, so Tab skips them.
-//! Shortcuts: Ctrl+N presses Add, Ctrl+, presses Settings.
+//! The gallery header (docs/spec/gallery.md#header). Row 1: Folders, the gallery name input
+//! with Save (docs/spec/galleries.md#header-name-input), the switcher and Settings; row 2: search
+//! and Add. Folders isn't built yet: disabled with a "Not yet" tooltip (disabled buttons aren't
+//! focusable, so Tab skips it). Shortcuts: Ctrl+N Add, Ctrl+, Settings, Ctrl+O switcher.
 
 use crate::{pixel, theme};
-use eframe::egui::{self, Id, Key, Modifiers, Ui, pos2, vec2};
+use eframe::egui::{self, Id, Key, Modifiers, Response, Ui};
+use mdp_core::config;
 
 const GAP: f32 = 4.0;
+/// Widest the name input gets.
+const NAME_WIDTH: f32 = 200.0;
 
 pub enum Press {
     Add,
     Settings,
+    /// Switcher button or Ctrl+O.
+    Switcher,
+    /// Save or Enter in the name input, with the new name (trimmed, not empty, changed).
+    SaveName(String),
 }
 
-/// Draw both rows. `name` is the gallery name (the library folder name for now). Returns the
-/// button pressed, by click or shortcut; `add_open` ignores the shortcuts while the Add dialog
-/// is open.
-pub fn show(
-    ui: &mut Ui,
-    name: &str,
-    query: &mut String,
-    search_id: Id,
-    focus_search: bool,
-    add_open: bool,
-) -> Option<Press> {
+/// The name input group: the text as typed, reset to the saved name on Esc or when focus leaves
+/// the group.
+pub struct NameInput {
+    pub text: String,
+    had_focus: bool,
+}
+
+impl NameInput {
+    pub fn new(name: &str) -> Self {
+        Self {
+            text: name.to_owned(),
+            had_focus: false,
+        }
+    }
+}
+
+/// The open gallery's part of the header.
+pub struct Gallery<'a> {
+    pub name: &'a mut NameInput,
+    /// The saved name, which Esc and focus loss bring back.
+    pub saved_name: &'a str,
+    pub query: &'a mut String,
+    pub search_id: Id,
+    pub focus_search: bool,
+}
+
+pub struct Out {
+    pub press: Option<Press>,
+    /// The switcher button, which its popup hangs from.
+    pub switcher: Response,
+}
+
+/// Draw the header. Without a `gallery` (its folder is missing) only the switcher and Settings
+/// show. `add_open` ignores the shortcuts while the Add dialog is open.
+pub fn show(ui: &mut Ui, gallery: Option<Gallery>, add_open: bool) -> Out {
     let shortcut =
         |ui: &mut Ui, key| !add_open && ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, key));
     let mut press = None;
-    pixel::row(ui, |ui| {
-        stub(ui, "Folders");
-        ui.add_space(GAP);
+    let mut gallery = gallery;
+    let switcher = pixel::row(ui, |ui| {
         let right = GAP + pixel::button_width(ui, "▼") + GAP + pixel::button_width(ui, "Settings");
-        name_text(ui, name, ui.available_width() - right);
-        ui.add_space(GAP);
-        stub(ui, "▼");
+        if let Some(g) = &mut gallery {
+            pixel::button(ui, "Folders", false).on_hover_text("Not yet");
+            ui.add_space(GAP);
+            let room = ui.available_width() - right - GAP - pixel::button_width(ui, "Save");
+            press = name_group(ui, g.name, g.saved_name, room.min(NAME_WIDTH));
+            ui.add_space(GAP);
+        }
+        let switcher = pixel::button(ui, "▼", true).on_hover_text("Galleries");
+        if switcher.clicked() || shortcut(ui, Key::O) {
+            press = Some(Press::Switcher);
+        }
         ui.add_space(ui.available_width() - pixel::button_width(ui, "Settings"));
         if pixel::button(ui, "Settings", true).clicked() || shortcut(ui, Key::Comma) {
             press = Some(Press::Settings);
         }
-    });
+        switcher
+    })
+    .inner;
+    let Some(g) = gallery else {
+        return Out { press, switcher };
+    };
     ui.add_space(GAP);
     pixel::row(ui, |ui| {
         let width = ui.available_width() - pixel::button_width(ui, "Add") - GAP;
-        let edit = egui::TextEdit::singleline(query)
-            .id(search_id)
+        let edit = egui::TextEdit::singleline(g.query)
+            .id(g.search_id)
             // Spec: Enter in the search box does nothing (egui would drop focus).
             .return_key(None)
             .hint_text(
@@ -52,7 +95,7 @@ pub fn show(
                     .color(theme::DIM),
             );
         let search = pixel::input(ui, edit, width).accessible_name("Search");
-        if focus_search {
+        if g.focus_search {
             search.request_focus();
         }
         ui.add_space(GAP);
@@ -60,29 +103,29 @@ pub fn show(
             press = Some(Press::Add);
         }
     });
+    Out { press, switcher }
+}
+
+/// The name input and Save. Returns `SaveName` on Save or Enter.
+fn name_group(ui: &mut Ui, name: &mut NameInput, saved: &str, width: f32) -> Option<Press> {
+    let edit = egui::TextEdit::singleline(&mut name.text).return_key(None);
+    let input = pixel::input(ui, edit, width).accessible_name("Gallery name");
+    ui.add_space(GAP);
+    let new_name = config::clean_name(&name.text)
+        .filter(|n| *n != saved)
+        .map(str::to_owned);
+    let enter = input.has_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+    let save = pixel::button(ui, "Save", new_name.is_some());
+    let press = new_name
+        .filter(|_| save.clicked() || enter)
+        .map(Press::SaveName);
+    // Spec: Esc anywhere in the group, or focus leaving it, resets the name. (The input drops
+    // focus on Esc by itself.)
+    let focused = input.has_focus() || save.has_focus();
+    let esc = save.has_focus() && ui.input(|i| i.key_pressed(Key::Escape));
+    if esc || (name.had_focus && !focused) {
+        name.text = saved.to_owned();
+    }
+    name.had_focus = focused;
     press
-}
-
-/// A disabled button for a feature that isn't built yet.
-fn stub(ui: &mut Ui, text: &str) {
-    pixel::button(ui, text, false).on_hover_text("Not yet");
-}
-
-/// The gallery name as plain text on one line, cut with "…" past `max_width`.
-fn name_text(ui: &mut Ui, name: &str, max_width: f32) {
-    let mut job = egui::text::LayoutJob::simple_singleline(
-        name.to_owned(),
-        theme::font(theme::M),
-        theme::ACCENT,
-    );
-    job.wrap = egui::text::TextWrapping::truncate_at_width(max_width.max(0.0));
-    let galley = ui.painter().layout_job(job);
-    let (rect, resp) = ui.allocate_exact_size(
-        vec2(galley.size().x.ceil(), pixel::ROW),
-        egui::Sense::hover(),
-    );
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, name));
-    let top = pixel::text_top(rect, theme::M);
-    ui.painter()
-        .galley(pos2(rect.min.x, top), galley, theme::ACCENT);
 }

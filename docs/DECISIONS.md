@@ -2,6 +2,17 @@
 
 Agent-made technical and architectural choices; the user may override any of them. Entry format: what was chosen, why, what was rejected. Newest first. Split into `docs/decisions/<topic>.md` when this file grows.
 
+## 2026-12-01: galleries (feat-024)
+
+- **Gallery list in the device config** (`Config::galleries`: path and name, `Config::last`). The name is copied from the library settings so the list can show galleries whose folder is missing; opening a gallery refreshes the copy (the name may change on another device).
+- **Library settings** in `.me-dio-picker/settings.json`, next to the index, saved with the shared atomic write.
+- **Paths** are stored canonical (`config::folder_path`), so the same folder picked twice, or given to `--gallery` by another spelling, matches.
+- **No default folder** any more (`library::default_dir` removed), and `Library::open` no longer creates the folder: a missing one is `NotFound`, shown as "Folder not found".
+- **`--gallery` and import errors are checked in `main`** before the window opens (spec: they exit without one); a plain `mdp` leaves a damaged config to the app's message.
+- **Switcher** is an egui `Popup` hung from the ▼ button (closes on Esc and outside clicks). egui already moves focus with the arrow keys; the `×` buttons are as tall as their row so Up/Down move between rows rather than onto them.
+- **Folder picker** (`rfd::pick_folder`) runs on a thread like the file picker. The tests stand in for it with `App::add_gallery_folder` (doc-hidden), the same function the picker result goes through.
+- **`App::new` takes the gallery to open** (`--gallery`, or the tests' library); a folder not in the list joins it in memory without being saved, so tests need no config file.
+
 ## 2026-11-30: settings (feat-023)
 
 - **Format: JSON**, `~/.config/mdp/config.json` (`directories::ProjectDirs`), with `serde(default)` so missing fields take defaults and older files load. JSON because `serde_json` is already used for the index. Rejected: TOML (one more dependency for two values; reconsider if users hand-edit the file a lot).

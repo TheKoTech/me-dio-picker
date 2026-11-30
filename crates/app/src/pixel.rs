@@ -195,6 +195,20 @@ pub fn button(ui: &mut Ui, text: &str, enabled: bool) -> Response {
     resp
 }
 
+/// `text` laid out on one line in `size`, cut with "…" past `max_width`.
+pub fn truncated(
+    ui: &Ui,
+    text: &str,
+    size: f32,
+    color: Color32,
+    max_width: f32,
+) -> std::sync::Arc<egui::Galley> {
+    let mut job =
+        egui::text::LayoutJob::simple_singleline(text.to_owned(), theme::font(size), color);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(max_width.max(0.0));
+    ui.painter().layout_job(job)
+}
+
 /// One line of `theme::M` text, [`ROW`] high so it lines up with inputs and buttons in a row.
 /// Painted only, like the editor's labels: the input next to it carries the accessible name.
 pub fn text(ui: &mut Ui, text: &str, color: Color32) {

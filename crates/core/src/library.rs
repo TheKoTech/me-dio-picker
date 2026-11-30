@@ -9,20 +9,6 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-/// Folder name inside the user's pictures directory.
-const DEFAULT_DIR_NAME: &str = "Me Dio Gallery";
-
-/// Default library location: `<pictures dir>/Me Dio Gallery` (`~/Pictures/Me Dio Gallery` on Linux).
-/// Falls back to `~/Pictures` when the platform reports no pictures directory.
-pub fn default_dir() -> Option<PathBuf> {
-    let user = directories::UserDirs::new()?;
-    let pictures = user
-        .picture_dir()
-        .map(PathBuf::from)
-        .unwrap_or_else(|| user.home_dir().join("Pictures"));
-    Some(pictures.join(DEFAULT_DIR_NAME))
-}
-
 /// One media file found in the library.
 #[derive(Debug, Clone)]
 pub struct Item {
@@ -54,8 +40,12 @@ pub struct Library {
 impl Library {
     /// Create the library folder if needed (spec: created silently on startup), scan it and add
     /// what the index knows: tags and URLs, and indexed items whose file is gone.
+    /// Scan the folder `root`. A missing folder is a `NotFound` error and is never recreated
+    /// (spec: docs/spec/galleries.md#missing-galleries).
     pub fn open(root: &Path) -> std::io::Result<Self> {
-        std::fs::create_dir_all(root)?;
+        if !root.is_dir() {
+            return Err(std::io::ErrorKind::NotFound.into());
+        }
         let mut index = index::load(root)?;
         let mut items = scan(root);
         if attach(root, &mut index, &mut items) {
