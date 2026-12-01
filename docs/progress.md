@@ -24,10 +24,13 @@
 - feat-024 galleries: done, confirmed by the user; the switcher rows also show the item count (`/path · 12 items`). No default folder: first start asks for one (Choose folder…, then a Name dialog unless the folder has library settings). The header has the name input + Save (Enter saves, Esc or leaving resets) and the ▼ switcher (Ctrl+O): list with paths, current marked, missing ones dimmed, × to remove (asks first), Add gallery…. Names may repeat. `--gallery <name or folder>`; imports without a usable gallery exit with "No gallery available" / "Folder not found". The old `~/Pictures/Me Dio Gallery` must be added once by hand (user's choice).
 - feat-027 code prep: done. `Library` (core) owns the folder and items and does every save, add and delete; gallery split into `gallery/{mod,card,layout}.rs`; shared `pixel::confirm`, `placeholder`, `cursor_to_end`; module map in docs/architecture.md.
 - feat-025 search syntax: built, in testing (the user's call: it needs a larger indexed library to judge; expect quick tweaks and additions). `tag:`, `name:`, `url:`, `ext:`, `type:`, quotes, `-` (exact), `~` (at least one), `tag:*`/`url:*`; broken syntax is plain text; `?` button opens the cheat sheet (Esc returns to the search with the text kept). Spec: docs/spec/gallery.md#search-syntax; details: DECISIONS.md, "search syntax".
+- feat-028 editor heading and labels: done, awaiting the user's check. Heading "Add media" / "Edit media" between the media and the inputs (the "Already in the library" note beside it); submit button "Add" (new) or "Update" (existing); the leave question still says "Save". Spec: docs/spec/editor.md.
 - Verification gate passes: fmt, clippy, test (e2e tests in `crates/app/tests/` with shared helpers in `tests/common/`, core tests in `crates/core/tests/`). Test media: `tests/fixtures/` (regenerate with `make.sh`).
 - Workstation: Arch Linux, Hyprland (Wayland), 16 cores, Radeon RX 9070, 240 Hz; Rust 1.97.1; ffmpeg 9.1 and ImageMagick installed.
 
 ## Next step
+
+The [browser import and single-instance handoff](browser-import-handoff.md) records the 2026-12-01 Violentmonkey discussion, confirmed behavior, implementation findings and the first question to resume with.
 
 Planned with the user on 2026-11-30 (feat-021): header stubs (feat-022), settings (feat-023), multiple galleries (feat-024), search syntax (feat-025, grill first), folders UI (feat-026, grill first). feat-022 to feat-024 are done and feat-025 is in testing; next is feat-026 (folders UI), which starts with grilling the user (docs/spec/future.md, Folders UI). Search syntax tweaks come from the user as they use it with a bigger library.
 

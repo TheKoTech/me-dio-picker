@@ -14,7 +14,7 @@ use std::path::PathBuf;
 use std::time::SystemTime;
 
 /// Room below the media for the inputs, messages and buttons.
-const FORM_HEIGHT: f32 = 170.0;
+const FORM_HEIGHT: f32 = 200.0;
 /// Width of the label column in front of the inputs.
 const LABEL_WIDTH: f32 = 60.0;
 /// Extra space below each form row, on top of egui's item spacing.
@@ -300,10 +300,16 @@ impl Editor {
         let focus_first = std::mem::take(&mut self.focus_first_input);
         let missing = self.original.missing;
         let new = matches!(self.target, Target::New(_));
-        if let Some(note) = self.note {
-            ui.colored_label(theme::ACCENT, note);
-            ui.add_space(4.0);
-        }
+        // Spec: the heading says whether this adds a new item or edits an existing one.
+        pixel::row(ui, |ui| {
+            let title = if new { "Add media" } else { "Edit media" };
+            ui.label(egui::RichText::new(title).font(theme::font(theme::L)));
+            if let Some(note) = self.note {
+                ui.add_space(8.0);
+                ui.colored_label(theme::ACCENT, note);
+            }
+        });
+        ui.add_space(4.0);
 
         let ext = self
             .original
@@ -398,7 +404,7 @@ impl Editor {
         let mut outcome = Outcome::Stay;
         pixel::row(ui, |ui| {
             let valid = self.edit(library).is_some();
-            if pixel::button(ui, "Save", valid).clicked() {
+            if pixel::button(ui, if new { "Add" } else { "Update" }, valid).clicked() {
                 outcome = self.save(library);
             }
             ui.add_space(4.0);

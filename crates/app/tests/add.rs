@@ -63,8 +63,12 @@ fn adding_a_file_copies_it_into_the_chosen_folder_on_save() {
             .is_some(),
         "no note for a new folder"
     );
+    assert!(
+        harness.query_by_label("Add media").is_some(),
+        "no Add media heading"
+    );
     retype(&mut harness, "Tags", "dance");
-    harness.get_by_role_and_label(Role::Button, "Save").click();
+    harness.get_by_role_and_label(Role::Button, "Add").click();
     settle(&mut harness);
     assert!(
         library.join("memes/cats/tall.gif").is_file(),
@@ -156,7 +160,7 @@ fn pasting_image_data_adds_a_png() {
     wait_for(&mut harness, "Tags");
     let name = harness.get_by_label("Name").value().unwrap_or_default();
     assert!(name.starts_with("clip-"), "image data named {name:?}");
-    harness.get_by_role_and_label(Role::Button, "Save").click();
+    harness.get_by_role_and_label(Role::Button, "Add").click();
     settle(&mut harness);
     assert!(
         library.join(format!("{name}.png")).is_file(),

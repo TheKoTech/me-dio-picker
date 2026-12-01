@@ -59,8 +59,14 @@ fn saving_renames_the_file_and_makes_tags_and_url_usable() {
     open_with_right_click(&mut harness, "wide");
     retype(&mut harness, "Name", " panorama "); // spaces around the name are trimmed
     retype(&mut harness, "Tags", "Wide, Blue Sky");
+    assert!(
+        harness.query_by_label("Edit media").is_some(),
+        "no Edit media heading"
+    );
     retype(&mut harness, "URL", "https://tenor.com/view/wide");
-    harness.get_by_role_and_label(Role::Button, "Save").click();
+    harness
+        .get_by_role_and_label(Role::Button, "Update")
+        .click();
     settle(&mut harness);
     assert!(
         library.join("panorama.png").is_file() && !library.join("wide.png").exists(),
