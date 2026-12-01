@@ -147,7 +147,7 @@
         "feat-010"
       ],
       "status": "done",
-      "evidence": "2026-11-29 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK (new e2e tests/dialog.rs: at 801 x 601 pixels the Add dialog stays put over 6 frames on whole points; before the fix it alternated between x 40.5 and 40.0). Not yet seen by the user."
+      "evidence": "2026-11-29 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK (new e2e tests/dialog.rs: at 801 x 601 pixels the Add dialog stays put over 6 frames on whole points; before the fix it alternated between x 40.5 and 40.0). Confirmed by the user 2026-12-01."
     },
     {
       "id": "feat-016",
@@ -187,7 +187,7 @@
         "feat-005"
       ],
       "status": "done",
-      "evidence": "2026-11-29 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK (unit pixel: capitals centred within one screen pixel for ROW/M, ROW/S, SMALL/XS; all e2e tests). Font demo: cargo run --example fonts. Awaiting the user's visual check."
+      "evidence": "2026-11-29 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK (unit pixel: capitals centred within one screen pixel for ROW/M, ROW/S, SMALL/XS; all e2e tests). Font demo: cargo run --example fonts. Confirmed by the user 2026-12-01."
     },
     {
       "id": "feat-020",
@@ -276,8 +276,8 @@
       "dependencies": [
         "feat-010"
       ],
-      "status": "testing",
-      "evidence": "2026-12-01 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK (e2e tests/editor.rs: Edit media heading and Update button save a rename; tests/add.rs: Add media heading and Add button add the item). Form area grew by 30 points for the heading. Not yet seen by the user."
+      "status": "done",
+      "evidence": "2026-12-01 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK (e2e tests/editor.rs: Edit media heading and Update button save a rename; tests/add.rs: Add media heading and Add button add the item). Form area grew by 30 points for the heading. Confirmed by the user 2026-12-01."
     }
   ]
 }
