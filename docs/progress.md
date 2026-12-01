@@ -1,37 +1,24 @@
 # Progress
 
+Per-feature detail and evidence: [feature_list.json](feature_list.json). Why each choice: [DECISIONS.md](DECISIONS.md). This file holds only the current state and the next step.
+
 ## State (2026-12-01)
 
-- feat-001 harness, feat-002 product spec, feat-003 GUI stack (egui + eframe), feat-004 workspace: done.
-- feat-005 library scan and gallery grid: done. `mdp` scans the open gallery's folder on a background thread (newest first), and shows images (GIF, PNG, JPG, WebP, animated where applicable) in a virtualized masonry grid with hover halo and name tooltips. Previews decode on 2 low-priority threads into a QOI disk cache in `~/.cache/me-dio-picker/previews`. Videos: see feat-006. Details: DECISIONS.md, "library scan and gallery grid".
-- feat-008 copy actions + grid keyboard: done. Click/Enter copies the file (`text/uri-list` via arboard), Shift shows "No URL" (no URLs until the index), "Copied" feedback on the tile, Tab into the grid, arrows between tiles, tooltip on focus. 
-- feat-006 video tiles: done, confirmed by the user (renders; copies into Discord and Telegram). MP4/WebM previews via the `ffmpeg` program (first 10 s at 30 fps, cached like GIFs), shapes from headers (`nom-exif`), "Install ffmpeg to play videos" when missing. Known limit: rotated phone videos play sideways.
-- feat-007 fuzzy search: done, confirmed by the user. Typo-tolerant match on file names with extension, every word in any order, best match first; `mdp_core::search`. Tags join once the index exists.
-- feat-009 index, tags and editor: done, awaiting the user's check. Tags and URLs live in `.me-dio-picker/index.json` inside the library and follow files renamed outside the app. Search matches tags strictly. Cards are 160 points wide with name, tags, a border and an Edit button. The editor (right-click, `E` or Edit) renames, edits tags (with suggestions) and the URL, asks before discarding, and deletes after a confirmation. Shift+click copies the URL. Details: DECISIONS.md, "index, tags and the editor".
-- feat-010 adding media: done, awaiting the user's check. Add button and dialog (file picker, From clipboard, URL with Tenor/Discord), Ctrl+V per view (gallery: media imports, text goes to search), new-item editor (folder input, "Discard this new item?"), duplicates open the existing item, `mdp --add [FILE]` and `--import-from-clipboard`, link-prefix search (`https://tenor.com`). Details: DECISIONS.md, "import".
-- feat-011 form message spacing: done. Editor messages (validation errors, the "Folder doesn't exist" note) now sit closer to their own input than to the next row.
-- feat-012 trimmed inputs: done. Spaces around the name and folder are ignored, so ` cat ` saves as `cat.gif`.
-- feat-013 Add dialog focus: done. The URL input is focused when the Add dialog opens, so a link can be typed or pasted at once. Confirmed by the user.
-- feat-014 Enter saves the editor: done. Enter in any editor input saves like Save (blocked while invalid; a picked tag suggestion takes Enter first). A blocked Enter or Ctrl+S changes nothing, focus included. Enter on a focused button presses the button.
-- feat-015 dialog flicker: done. Dialogs sit on whole points (`pixel::modal`), so odd window sizes no longer make them flicker.
-- feat-016 grid fills the window: done. Columns of at least 140 points widen to fill the row; previews are redone 300 ms after a resize stops; the focused or top card keeps its place. Confirmed by the user.
-- feat-017 hjkl: done. h j k l move in the grid like the arrows. Confirmed by the user.
-- feat-018 media stops while unfocused: done. Grid and editor media stop on the current frame when the window loses focus and continue from it on focus; no redraws meanwhile. Confirmed by the user.
-- feat-019 type scale: done, awaiting the user's check. Text in XS 14 / S 15 / M 16 / L 19 / XL 22 screen pixels (spec README); button and input height 16 points, media labels 11. Font demo: `cargo run --example fonts`.
-- feat-020 Ctrl+N: done, confirmed by the user. Ctrl+N anywhere in the gallery opens the Add dialog; does nothing while the dialog or editor is open.
-- feat-022 header stubs: done, confirmed by the user. Row 1: Folders, the gallery name (folder name, plain text, cut with "…"), switcher "▼", Settings; row 2: search and Add (`header.rs`). Unbuilt controls are disabled with a "Not yet" tooltip and skipped by Tab.
-- feat-023 settings: done, confirmed by the user. Settings button or Ctrl+, opens the view (nothing focused; Esc/Back return to the search). Minimum column width (digits only, 80–400, last valid value applies, text resets on focus loss) and an "Allow http:// downloads" checkbox; saved at once to `~/.config/mdp/config.json`. A damaged file is reported in the gallery and left alone.
-- feat-024 galleries: done, confirmed by the user; the switcher rows also show the item count (`/path · 12 items`). No default folder: first start asks for one (Choose folder…, then a Name dialog unless the folder has library settings). The header has the name input + Save (Enter saves, Esc or leaving resets) and the ▼ switcher (Ctrl+O): list with paths, current marked, missing ones dimmed, × to remove (asks first), Add gallery…. Names may repeat. `--gallery <name or folder>`; imports without a usable gallery exit with "No gallery available" / "Folder not found". The old `~/Pictures/Me Dio Gallery` must be added once by hand (user's choice).
-- feat-027 code prep: done. `Library` (core) owns the folder and items and does every save, add and delete; gallery split into `gallery/{mod,card,layout}.rs`; shared `pixel::confirm`, `placeholder`, `cursor_to_end`; module map in docs/architecture.md.
-- feat-025 search syntax: built, in testing (the user's call: it needs a larger indexed library to judge; expect quick tweaks and additions). `tag:`, `name:`, `url:`, `ext:`, `type:`, quotes, `-` (exact), `~` (at least one), `tag:*`/`url:*`; broken syntax is plain text; `?` button opens the cheat sheet (Esc returns to the search with the text kept). Spec: docs/spec/gallery.md#search-syntax; details: DECISIONS.md, "search syntax".
-- feat-028 editor heading and labels: done, awaiting the user's check. Heading "Add media" / "Edit media" between the media and the inputs (the "Already in the library" note beside it); submit button "Add" (new) or "Update" (existing); the leave question still says "Save". Spec: docs/spec/editor.md.
+- feat-001 to feat-024, feat-027: done (harness, spec, egui stack, workspace, gallery grid, video tiles, search, index/tags/editor, adding media, settings, multiple galleries, code prep, small UI fixes).
+- In testing with the user:
+  - feat-025 search syntax: waits for a larger indexed library; expect quick tweaks and additions.
+  - feat-028 editor heading and Add/Update labels: not yet seen by the user.
+- Done but not yet seen by the user: feat-015 (dialog flicker on resize with a dialog open), feat-019 (type scale; font demo: `cargo run --example fonts`).
 - Verification gate passes: fmt, clippy, test (e2e tests in `crates/app/tests/` with shared helpers in `tests/common/`, core tests in `crates/core/tests/`). Test media: `tests/fixtures/` (regenerate with `make.sh`).
+- Known limits: rotated phone videos play sideways; no URLs on items until imported or edited; the old `~/Pictures/Me Dio Gallery` must be added once by hand (user's choice).
 - Workstation: Arch Linux, Hyprland (Wayland), 16 cores, Radeon RX 9070, 240 Hz; Rust 1.97.1; ffmpeg 9.1 and ImageMagick installed.
 
 ## Next step
 
-The [browser import and single-instance handoff](browser-import-handoff.md) records the 2026-12-01 Violentmonkey discussion, confirmed behavior, implementation findings and the first question to resume with.
+Open work, in the order the user raised it:
 
-Planned with the user on 2026-11-30 (feat-021): header stubs (feat-022), settings (feat-023), multiple galleries (feat-024), search syntax (feat-025, grill first), folders UI (feat-026, grill first). feat-022 to feat-024 are done and feat-025 is in testing; next is feat-026 (folders UI), which starts with grilling the user (docs/spec/future.md, Folders UI). Search syntax tweaks come from the user as they use it with a bigger library.
+1. **Single-instance mdp and browser import**: resume with [browser-import-handoff.md](browser-import-handoff.md) (first question: does the user accept **Save…** for an unfamiliar URL?).
+2. **Media card UI update** (user request 2026-12-01): see [TODO.md](TODO.md); grill the user before building.
+3. **feat-026 Folders UI**: starts with grilling the user ([spec/future.md](spec/future.md), Folders UI).
 
-Also open: The user checks the type scale in the app (feat-019). feat-010 confirmed by the user (Imgur 403 and Klipy timeouts are host behaviour). Also confirmed: message spacing (feat-011), video tiles (feat-006), scroll position kept after the editor. Still unchecked by the user: the dialog flicker fix (feat-015, resize with a dialog open). Icons wait for the user's design (docs/spec/future.md). Packaging is in the backlog (docs/spec/future.md) until the user asks for it.
+Backlog that waits for the user: icons (their design), packaging.
