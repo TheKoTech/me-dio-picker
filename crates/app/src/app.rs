@@ -75,6 +75,8 @@ pub struct App {
     name_form: Option<NameForm>,
     /// "Remove from the list?" for this gallery; the flag focuses Cancel once.
     removing: Option<(PathBuf, bool)>,
+    /// Item counts shown in the switcher.
+    counts: galleries::Counts,
 }
 
 impl App {
@@ -132,6 +134,7 @@ impl App {
             picking: None,
             name_form: None,
             removing: None,
+            counts: galleries::Counts::default(),
         };
         app.open(ctx, current);
         app.import = job.map(|job| Running::start(ctx, job, app.config.allow_http));
@@ -493,7 +496,14 @@ impl App {
             }
             None => {}
         }
-        match galleries::switcher(&out.switcher, toggle, &self.config, self.current()) {
+        let current = self.config.last.as_deref();
+        match galleries::switcher(
+            &out.switcher,
+            toggle,
+            &self.config,
+            current,
+            &mut self.counts,
+        ) {
             Some(SwitcherAction::Switch(folder)) => return self.switch(ui.ctx(), folder),
             Some(SwitcherAction::Remove(folder)) => self.removing = Some((folder, true)),
             Some(SwitcherAction::Add) => self.pick_folder(ui.ctx()),

@@ -7,6 +7,8 @@ use eframe::egui::{
     pos2, vec2,
 };
 use mdp_core::config::{self, Config};
+use mdp_core::library;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
@@ -115,6 +117,37 @@ impl NameForm {
     }
 }
 
+/// Item counts for the switcher, counted on a background thread each time it opens. The last
+/// counts stay shown until new ones arrive.
+#[derive(Default)]
+pub struct Counts {
+    known: HashMap<PathBuf, usize>,
+    rx: Option<mpsc::Receiver<(PathBuf, usize)>>,
+}
+
+impl Counts {
+    fn start(&mut self, ctx: &egui::Context, folders: Vec<PathBuf>) {
+        let (tx, rx) = mpsc::channel();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            for folder in folders.into_iter().filter(|f| f.is_dir()) {
+                let n = library::count(&folder);
+                if tx.send((folder, n)).is_err() {
+                    return; // the switcher opened again; a newer count runs
+                }
+                ctx.request_repaint();
+            }
+        });
+        self.rx = Some(rx);
+    }
+
+    fn poll(&mut self) {
+        if let Some(rx) = &self.rx {
+            self.known.extend(rx.try_iter());
+        }
+    }
+}
+
 pub enum SwitcherAction {
     Switch(PathBuf),
     /// × on a row: ask before removing it from the list.
@@ -130,10 +163,16 @@ pub fn switcher(
     toggle: bool,
     config: &Config,
     current: Option<&Path>,
+    counts: &mut Counts,
 ) -> Option<SwitcherAction> {
     let ctx = &button.ctx;
     let id = Popup::default_response_id(button);
     let opening = toggle && !Popup::is_id_open(ctx, id);
+    if opening {
+        let folders = config.galleries.iter().map(|g| g.path.clone()).collect();
+        counts.start(ctx, folders);
+    }
+    counts.poll();
     let mut action = None;
     Popup::from_response(button)
         .id(id)
@@ -151,6 +190,7 @@ pub fn switcher(
                         ui,
                         &gallery.name,
                         &gallery.path,
+                        counts.known.get(&gallery.path).copied(),
                         is_current,
                         found,
                         LIST_WIDTH - x_width,
@@ -188,12 +228,13 @@ fn row_height() -> f32 {
     4.0 + pixel::line_height(theme::M) + pixel::line_height(theme::XS) + 4.0
 }
 
-/// One gallery in the list: its name (marked when current) and its folder in dim text, or
-/// "Folder not found" for a missing folder, which can't be opened.
+/// One gallery in the list: its name (marked when current), then its folder and item `count`
+/// (once counted) in dim text, or "Folder not found" for a missing folder, which can't be opened.
 fn list_row(
     ui: &mut egui::Ui,
     name: &str,
     path: &Path,
+    count: Option<usize>,
     current: bool,
     found: bool,
     width: f32,
@@ -229,18 +270,24 @@ fn list_row(
     if hot {
         pixel::stepped_fill(p, rect, 3.0, theme::ACCENT);
     }
-    let second = if found {
-        path.display().to_string()
-    } else {
-        "Folder not found".to_owned()
+    let (second, count) = match (found, count) {
+        (false, _) => ("Folder not found".to_owned(), String::new()),
+        (true, None) => (path.display().to_string(), String::new()),
+        (true, Some(1)) => (path.display().to_string(), " · 1 item".to_owned()),
+        (true, Some(n)) => (path.display().to_string(), format!(" · {n} items")),
     };
     let text_width = rect.width() - 12.0;
     let first = pixel::truncated(ui, &label, theme::M, ink, text_width);
-    let second = pixel::truncated(ui, &second, theme::XS, dim, text_width);
+    // A long path is cut so the count stays visible.
+    let count = pixel::truncated(ui, &count, theme::XS, dim, text_width);
+    let second = pixel::truncated(ui, &second, theme::XS, dim, text_width - count.size().x);
     let x = rect.min.x + 6.0;
     let y = rect.min.y + 4.0;
+    let y2 = y + pixel::line_height(theme::M);
     p.galley(pos2(x, y), first, ink);
-    p.galley(pos2(x, y + pixel::line_height(theme::M)), second, dim);
+    let count_x = x + second.size().x;
+    p.galley(pos2(x, y2), second, dim);
+    p.galley(pos2(count_x, y2), count, dim);
     if resp.has_focus() {
         pixel::brackets(p, rect, 4.0, theme::ACCENT);
     }

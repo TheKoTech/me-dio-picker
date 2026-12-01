@@ -166,9 +166,34 @@ fn sort_newest_first(items: &mut [Item]) {
 }
 
 /// Every supported media file under `root`, recursively, newest first, without index data.
-/// Hidden entries (`.name`) are skipped: the app keeps its own data in one (docs/DECISIONS.md).
 pub fn scan(root: &Path) -> Vec<Item> {
     let mut items = Vec::new();
+    walk(root, |dir, path, meta| {
+        items.push(Item {
+            name: stem(&path),
+            folder: dir.strip_prefix(root).unwrap_or(dir).to_path_buf(),
+            modified: meta.modified().unwrap_or(SystemTime::UNIX_EPOCH),
+            size: media::dimensions(&path),
+            tags: Vec::new(),
+            url: None,
+            missing: false,
+            path,
+        });
+    });
+    sort_newest_first(&mut items);
+    items
+}
+
+/// How many media files the library in `root` has, without opening them (the switcher's count).
+pub fn count(root: &Path) -> usize {
+    let mut n = 0;
+    walk(root, |_, _, _| n += 1);
+    n
+}
+
+/// Call `visit` with the folder, path and metadata of every supported media file under `root`.
+/// Hidden entries (`.name`) are skipped: the app keeps its own data in one (docs/DECISIONS.md).
+fn walk(root: &Path, mut visit: impl FnMut(&Path, PathBuf, std::fs::Metadata)) {
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
         for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
@@ -181,23 +206,9 @@ pub fn scan(root: &Path) -> Vec<Item> {
             };
             if meta.is_dir() {
                 stack.push(path);
-                continue;
+            } else if media::kind(&path).is_some() {
+                visit(&dir, path, meta);
             }
-            if media::kind(&path).is_none() {
-                continue;
-            }
-            items.push(Item {
-                name: stem(&path),
-                folder: dir.strip_prefix(root).unwrap_or(&dir).to_path_buf(),
-                modified: meta.modified().unwrap_or(SystemTime::UNIX_EPOCH),
-                size: media::dimensions(&path),
-                tags: Vec::new(),
-                url: None,
-                missing: false,
-                path,
-            });
         }
     }
-    sort_newest_first(&mut items);
-    items
 }

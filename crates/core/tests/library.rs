@@ -64,6 +64,8 @@ fn opening_a_library_lists_its_media_newest_first() {
         ["tall", "clip", "wide", "square", "broken"],
         "wrong items or order"
     );
+    // The switcher's quick count agrees with the scan.
+    assert_eq!(mdp_core::library::count(&root), 5);
 
     // Section: each item knows its folder relative to the library root
     let folders: Vec<&Path> = items.iter().map(|i| i.folder.as_path()).collect();

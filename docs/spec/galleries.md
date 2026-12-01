@@ -39,7 +39,7 @@ The gallery header ([gallery.md](gallery.md#header)) shows the name as an input 
 
 The switcher button right of the name (and **Ctrl+O**) opens a popup with everything gallery-related:
 
-- The gallery list: name, path in dim text, the current one marked. Click or Enter switches; arrows move through the list.
+- The gallery list: the name (the current one marked "(current)"), then in dim text the path and the item count: `/path/to/gallery · 12 items` (`1 item`). The count is the media files in the folder, counted when the popup opens; a long path is cut so the count stays visible. Click or Enter switches; arrows move through the list.
 - Each row has a borderless `×` button: **Remove from the list**. It asks "Remove *name* from the list? Files stay on disk." with Remove and Cancel (Cancel focused). Files are never deleted. Not available for the current gallery.
 - **Add gallery…** at the bottom ([Adding a gallery](#adding-a-gallery)).
 - Esc closes the popup.
