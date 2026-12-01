@@ -252,7 +252,7 @@
     {
       "id": "feat-025",
       "name": "Search syntax",
-      "description": "Grill the exact syntax first (docs/spec/future.md, Advanced search); cheat sheet from the search box",
+      "description": "Syntax settled with the user on 2026-12-01: docs/spec/gallery.md#search-syntax (tag:, name:, url:, ext:, type:, quotes, -, ~, *; ? cheat sheet)",
       "dependencies": [
         "feat-024"
       ],

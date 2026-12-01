@@ -2,7 +2,7 @@
 
 ## Add dialog
 
-The gallery has an **Add** text button right of the search box (Tab: search, Add, grid). Its dialog offers every import method (accessibility: no method is hidden); the URL input is focused when it opens, so a link can be typed or pasted at once; Esc closes it:
+The gallery has an **Add** text button right of the search box and the `?` button (Tab: search, ?, Add, grid). Its dialog offers every import method (accessibility: no method is hidden); the URL input is focused when it opens, so a link can be typed or pasted at once; Esc closes it:
 
 - **Choose file…**: the system file picker, one file, filtered to supported formats with an "All files" choice. An unsupported file shows "Unsupported format".
 - **From clipboard**: a file is imported; image data (e.g. copied from a browser) is imported; a link is downloaded (below); anything else shows an error.

@@ -6,16 +6,16 @@ The default view, shown when the app opens.
 
 ```
 [Folders] [Gallery name ][Save] [▼] ......... [Settings]
-[Search                                    ] [Add]
+[Search                                 ] [?] [Add]
 [grid                                               ]
 ```
 
-- Row 1: the Folders sidebar button, the gallery name input group ([galleries.md](galleries.md#header-name-input)), the switcher button, a spacer, the Settings button ([settings.md](settings.md)). Row 2: search and Add.
+- Row 1: the Folders sidebar button, the gallery name input group ([galleries.md](galleries.md#header-name-input)), the switcher button, a spacer, the Settings button ([settings.md](settings.md)). Row 2: search, `?` (search syntax cheat sheet) and Add.
 - All are text buttons until the user's icon design exists. The switcher reads "▼" (the font has no "▾").
 - A gallery name too long for the row is cut with "…".
 - Settings opens the settings view ([settings.md](settings.md)).
 - Controls whose feature isn't built yet (Folders) are shown disabled and dimmed with a "Not yet" tooltip.
-- Tab order: name input, Save, switcher, Settings, search, Add, grid (Folders joins first once it works). The search box is still focused at start.
+- Tab order: name input, Save, switcher, Settings, search, ?, Add, grid (Folders joins first once it works). The search box is still focused at start.
 
 ## Layout
 
@@ -36,7 +36,7 @@ The default view, shown when the app opens.
 ## Search
 
 - The search box is focused when the app starts.
-- MVP: plain search over names and tags across the whole library. No query syntax.
+- Search covers names, tags, links and extensions across the whole library. Plain words work as below; the [syntax](#search-syntax) adds filters.
 - Names match fuzzily (below). Tags match strictly: a search word matches a tag only when it equals the whole tag, ignoring case (`funny` finds the tag `funny`; `fun` and `funy` don't). Tags have no spaces, so `cat_dance meme` means both tags.
 - The file name includes its extension, so `gif` finds every GIF.
 - Typo-tolerant, like a website search rather than a code-file picker: `cta` finds `cat`. Case is ignored.
@@ -47,6 +47,33 @@ The default view, shown when the app opens.
 - An empty search shows every item.
 - Ctrl+V anywhere in the gallery: text goes into the search box, a file or image is imported ([editor.md](editor.md#pasting-ctrlv)).
 - A search word starting with `http://` or `https://` filters by hosting URL: it matches items whose URL starts with it, ignoring case. `https://tenor.com` shows Tenor items; `https://` shows every item with a link.
+
+### Search syntax
+
+| Form | Meaning |
+|---|---|
+| `cat` | Plain word, as above: fuzzy on the name (with extension), exact on a tag. |
+| `"py da"` | Exact substring of the file name with its extension (`happy dance.gif`), ignoring case. Folders, tags and links are not searched. |
+| `tag:cat` | One of the item's tags equals `cat`, ignoring case (not `cat_dance`). |
+| `tag:*` | The item has at least one tag. |
+| `name:cat` | Fuzzy match on the name only; tags are ignored. |
+| `url:tenor.com` | The link contains the text, ignoring case. |
+| `url:*` | The item has a link. |
+| `https://…` | The link starts with the text (above). |
+| `ext:gif` | The whole extension equals the text, ignoring case: `ext:c` finds `.c` files, not `.cpp`. A leading dot is fine (`ext:.gif`); `jpg` and `jpeg` are the same extension. |
+| `type:image`, `type:video` | Image or video file (a GIF is an image). |
+| `-term` | Hides the items the term matches. Never typo-tolerant: plain `-cat` hides items with the tag `cat` or with `cat` inside the name. Works with every form: `-tag:*` shows untagged items, `-https://` items without a link, `-"x"` names without `x`. |
+| `~term` | All `~` terms of the query form one group: an item must match at least one of them. Works with every form: `~ext:gif ~ext:mp4 tag:cat` finds cat GIFs and MP4s. |
+
+- Every term without `~` must match. No OR keyword, no parentheses, one `~` group per query.
+- Quotes work inside every form and always mean exact text: `name:"py da"` equals `"py da"`, `-"happy dance"` hides names containing it.
+- Keywords ignore case (`TAG:cat`). Full keywords only, no aliases. `*` works only as `tag:*` and `url:*`.
+- Broken syntax is never an error and shows no message:
+  - an unclosed quote runs to the end of the text;
+  - an empty keyword is ignored, so `tag: cat` is the plain word `cat`;
+  - unknown keywords (`re:zero`), `+word`, `folder:` and `~-x` are searched as plain text (`+` and `folder:` are kept free for [future.md](future.md));
+  - a known keyword with an unknown value (`type:gifs`, `ext:txt` with no such files) finds nothing.
+- A `?` text button sits between the search box and Add (Tab: search, ?, Add). It opens a cheat sheet dialog: one row per form above with an example, text only (examples are not clickable). Esc or Close returns to the gallery with the search box focused and its text kept.
 
 ## Actions
 
@@ -62,7 +89,7 @@ The default view, shown when the app opens.
 
 ## Keyboard
 
-Tab moves between the search box, the Add button and the grid. Arrows move between tiles, one tile per press:
+Tab moves between the search box, the `?` button, the Add button and the grid. Arrows move between tiles, one tile per press:
 
 - Up/down: the next tile in the same column.
 - Left/right follow a remembered horizontal line: the vertical centre of the tile where the last up/down move, click or Tab landed. They go to the tile in the next column that crosses the line, else the nearest one. Sideways moves keep the line, so going back and forth stays in place (like an editor remembering the column when moving through short lines).
