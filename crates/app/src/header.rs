@@ -1,6 +1,6 @@
 //! The gallery header (docs/spec/gallery.md#header). Row 1: Folders, the gallery name input
-//! with Save (docs/spec/galleries.md#header-name-input), the switcher and Settings; row 2: search
-//! and Add. Folders isn't built yet: disabled with a "Not yet" tooltip (disabled buttons aren't
+//! with Save (docs/spec/galleries.md#header-name-input), the switcher and Settings; row 2: search,
+//! `?` (the search syntax cheat sheet, docs/spec/gallery.md#search-syntax) and Add. Folders isn't built yet: disabled with a "Not yet" tooltip (disabled buttons aren't
 //! focusable, so Tab skips it). Shortcuts: Ctrl+N Add, Ctrl+, Settings, Ctrl+O switcher.
 
 use crate::{pixel, theme};
@@ -13,6 +13,8 @@ const NAME_WIDTH: f32 = 200.0;
 
 pub enum Press {
     Add,
+    /// The `?` button: open the cheat sheet.
+    Help,
     Settings,
     /// Switcher button or Ctrl+O.
     Switcher,
@@ -53,10 +55,10 @@ pub struct Out {
 }
 
 /// Draw the header. Without a `gallery` (its folder is missing) only the switcher and Settings
-/// show. `add_open` ignores the shortcuts while the Add dialog is open.
-pub fn show(ui: &mut Ui, gallery: Option<Gallery>, add_open: bool) -> Out {
+/// show. `dialog_open` ignores the shortcuts while the Add dialog or the cheat sheet is open.
+pub fn show(ui: &mut Ui, gallery: Option<Gallery>, dialog_open: bool) -> Out {
     let shortcut =
-        |ui: &mut Ui, key| !add_open && ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, key));
+        |ui: &mut Ui, key| !dialog_open && ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, key));
     let mut press = None;
     let mut gallery = gallery;
     let switcher = pixel::row(ui, |ui| {
@@ -84,7 +86,8 @@ pub fn show(ui: &mut Ui, gallery: Option<Gallery>, add_open: bool) -> Out {
     };
     ui.add_space(GAP);
     pixel::row(ui, |ui| {
-        let width = ui.available_width() - pixel::button_width(ui, "Add") - GAP;
+        let buttons = pixel::button_width(ui, "?") + GAP + pixel::button_width(ui, "Add");
+        let width = ui.available_width() - buttons - GAP;
         let edit = egui::TextEdit::singleline(g.query)
             .id(g.search_id)
             // Spec: Enter in the search box does nothing (egui would drop focus).
@@ -97,6 +100,13 @@ pub fn show(ui: &mut Ui, gallery: Option<Gallery>, add_open: bool) -> Out {
         let search = pixel::input(ui, edit, width).accessible_name("Search");
         if g.focus_search {
             search.request_focus();
+        }
+        ui.add_space(GAP);
+        let help = pixel::button(ui, "?", true)
+            .on_hover_text("Search syntax")
+            .accessible_name("Search syntax");
+        if help.clicked() {
+            press = Some(Press::Help);
         }
         ui.add_space(GAP);
         if pixel::button(ui, "Add", true).clicked() || shortcut(ui, Key::N) {
@@ -128,4 +138,47 @@ fn name_group(ui: &mut Ui, name: &mut NameInput, saved: &str, width: f32) -> Opt
     }
     name.had_focus = focused;
     press
+}
+
+/// The search syntax: one row per form, as in docs/spec/gallery.md#search-syntax.
+const SYNTAX: &[(&str, &str)] = &[
+    ("cat", "Name (typos allowed) or exact tag"),
+    ("\"py da\"", "Exact text in the file name"),
+    ("tag:cat", "Has the tag cat"),
+    ("tag:*", "Has any tag"),
+    ("name:cat", "Name only, typos allowed"),
+    ("url:tenor", "Link contains tenor"),
+    ("url:*", "Has a link"),
+    ("https://tenor.com", "Link starts with it"),
+    ("ext:gif", "Extension is gif"),
+    ("type:video", "Video (or type:image)"),
+    ("-cat", "Hide matches, no typos"),
+    ("-tag:*", "Items without tags"),
+    ("~ext:gif ~ext:mp4", "At least one of the ~ terms"),
+];
+
+/// The cheat sheet dialog. `focus` (the frame it opens) focuses Close. Returns true when it
+/// closes: Close, Esc or a click beside it.
+pub fn cheat_sheet(ctx: &egui::Context, id: Id, focus: bool) -> bool {
+    let mut close = false;
+    let modal = pixel::modal(ctx, id).show(ctx, |ui| {
+        ui.label(egui::RichText::new("Search syntax").font(theme::font(theme::L)));
+        ui.add_space(8.0);
+        egui::Grid::new(id.with("rows"))
+            .spacing([16.0, 4.0])
+            .show(ui, |ui| {
+                for (example, meaning) in SYNTAX {
+                    ui.label(*example);
+                    ui.colored_label(theme::DIM, *meaning);
+                    ui.end_row();
+                }
+            });
+        ui.add_space(8.0);
+        let button = pixel::button(ui, "Close", true);
+        if focus {
+            button.request_focus();
+        }
+        close = button.clicked();
+    });
+    close || modal.should_close()
 }

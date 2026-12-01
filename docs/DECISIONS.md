@@ -2,6 +2,14 @@
 
 Agent-made technical and architectural choices; the user may override any of them. Entry format: what was chosen, why, what was rejected. Newest first. Split into `docs/decisions/<topic>.md` when this file grows.
 
+## 2026-12-01: search syntax (feat-025)
+
+- **Parser** (`mdp_core::search::parse`): a hand-written scan, no parser crate. Each term is an optional `-`/`~`, an optional keyword (`tag:`, `name:`, `url:`, `ext:`, `type:`), then a value up to whitespace, or up to the closing quote when a quote starts the value. The keyword and the quoted value are kept apart, so `"tag:x"` stays text. Terms become a `Field` (plain, phrase, name, tag, any tag, url, any url, url start, ext, type) and a `Mode` (must, not, any).
+- **Matching:** positive terms reuse the fuzzy name match; `-` terms and filters use `matches_exactly` (tag equality, name substring, URL substring or start, extension, kind), so an exclude never uses typos. The `~` group adds its best score. Scores: name matches doubled as before, a quoted phrase as much as an exact name word, tags and URL starts 1, other filters 0, so filters keep newest-first order.
+- **Item data:** lowercase name, words, extension (`jpeg` read as `jpg`) and kind (`media::kind`, by extension) are computed once per item per query in `Item::new`; `Target` is unchanged.
+- **Cheat sheet:** `header::cheat_sheet`, a `pixel::modal` with an egui `Grid` of examples; `App::help` holds it open (Close is focused on the first frame). Header shortcuts and Ctrl+V are ignored while it is open.
+- **Rejected:** a parser crate (`nom`, `pest`) for a grammar this small; keeping `-` fuzzy (`-cat` would hide `car`).
+
 ## 2026-12-01: galleries (feat-024)
 
 - **Gallery list in the device config** (`Config::galleries`: path and name, `Config::last`). The name is copied from the library settings so the list can show galleries whose folder is missing; opening a gallery refreshes the copy (the name may change on another device).

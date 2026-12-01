@@ -15,7 +15,7 @@ How the code is laid out and who owns what. Product behaviour: [spec/](spec/READ
 | `index` | The on-disk index (`.me-dio-picker/index.json`): format, load, atomic save, content hashes. |
 | `edit` | Input rules (names, folders, tags, URLs) and the `Library` methods `save`, `add`, `delete`, `name_error`. |
 | `import` | Getting media ready for the editor (`Staged`): file, clipboard, download, Tenor. Also `Library::find_duplicate`. |
-| `search` | Ranking items for the query; tag suggestions. |
+| `search` | The query syntax (parse into terms), ranking items for the query; tag suggestions. |
 | `media` | Supported formats, pixel sizes, frame decoding (ffmpeg for video). |
 | `preview` | `Previews`: background decoding at a requested size, with the QOI disk cache. |
 | `config` | Device settings (`~/.config/mdp/config.json`) with the gallery list and the last gallery; library settings (`.me-dio-picker/settings.json`: the gallery name); `--gallery` lookup. |
@@ -26,9 +26,9 @@ How the code is laid out and who owns what. Product behaviour: [spec/](spec/READ
 | Module | For |
 |---|---|
 | `main` | Command line → `--gallery` and `Launch`; errors that exit before a window (no gallery, folder missing, unknown name); window options. |
-| `app` | `App`: which view shows (`View`: gallery, editor, settings), the settings and their file, the gallery name, the search query, Ctrl+V routing, the running import, the status line. |
+| `app` | `App`: which view shows (`View`: gallery, editor, settings), the settings and their file, the gallery name, the search query, the cheat sheet, Ctrl+V routing, the running import, the status line. |
 | `gallery/` | `mod`: grid state, filtering, input. `card`: drawing one card. `layout`: columns, masonry, arrow-key moves (pure geometry, unit-tested). |
-| `header` | The two header rows above the grid: Folders, the gallery name input and Save, switcher, Settings; search and Add. Only the switcher and Settings when the gallery's folder is missing. |
+| `header` | The two header rows above the grid: Folders, the gallery name input and Save, switcher, Settings; search, `?` with the search syntax cheat sheet, and Add. Only the switcher and Settings when the gallery's folder is missing. |
 | `galleries` | First-start screen, folder picker thread, the Name dialog for a new gallery, the switcher popup. |
 | `settings` | The settings view; edits the `Config` and tells `App` to save it. |
 | `editor` | The editor view; returns an `Outcome` each frame. |
@@ -49,5 +49,4 @@ How the code is laid out and who owns what. Product behaviour: [spec/](spec/READ
 
 ## Where planned features go
 
-- **Search syntax** (feat-025): a query parser in `core::search`; `search::Target` gains the folder.
-- **Folders** (feat-026): `Library` methods for moving items and creating folders; a sidebar module in the app.
+- **Folders** (feat-026): `Library` methods for moving items and creating folders; a sidebar module in the app; `search::Target` gains the folder for `folder:`.

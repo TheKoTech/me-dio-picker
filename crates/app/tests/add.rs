@@ -180,7 +180,7 @@ fn pasting_text_in_the_gallery_goes_to_the_search_box() {
     );
 
     // Section: with focus elsewhere, the search box takes focus and the text is added to it
-    harness.key_press(Key::Tab); // the Add button
+    harness.key_press(Key::Tab); // the ? button
     settle(&mut harness);
     assert!(!harness.get_by_label("Search").is_focused());
     paste(&mut harness);
@@ -294,7 +294,7 @@ fn ctrl_n_in_the_gallery_opens_the_add_dialog() {
     );
 
     // Section: with focus elsewhere
-    harness.key_press(Key::Tab); // the Add button
+    harness.key_press(Key::Tab); // the ? button
     settle(&mut harness);
     harness.key_press_modifiers(Modifiers::COMMAND, Key::N);
     settle(&mut harness);

@@ -1,5 +1,6 @@
-//! End-to-end: the search box filters and ranks the grid. Spec: docs/spec/gallery.md#search.
-//! Matching details (typos, word order) are unit tested in `mdp_core::search`.
+//! End-to-end: the search box filters and ranks the grid, and the `?` cheat sheet. Spec:
+//! docs/spec/gallery.md#search.
+//! Matching details (typos, word order, syntax) are unit tested in `mdp_core::search`.
 
 mod common;
 
@@ -75,4 +76,46 @@ fn typing_filters_the_grid_and_puts_the_best_match_first() {
     for name in ["cats", "cat dance", "dog"] {
         assert!(shown(&harness, name), "{name} hidden with an empty query");
     }
+}
+
+#[test]
+fn syntax_filters_and_the_cheat_sheet_keeps_the_query() {
+    let tmp = tempfile::tempdir().unwrap();
+    let library = tmp.path().join("library");
+    place("tall.gif", &library.join("cat dance.gif"));
+    place("wide.png", &library.join("cat.png"));
+    let mut harness = start(library, FakeClipboard::default());
+    wait_for(&mut harness, "cat dance");
+
+    // Section: the syntax works in the search box
+    harness.get_by_label("Search").type_text("cat -ext:gif");
+    settle(&mut harness);
+    assert!(shown(&harness, "cat"), "the PNG is hidden");
+    assert!(!shown(&harness, "cat dance"), "-ext:gif kept the GIF");
+
+    // Section: Tab goes from the search box to the ? button, which opens the cheat sheet
+    harness.key_press(Key::Tab);
+    settle(&mut harness);
+    let help = harness.get_by_label("Search syntax");
+    assert!(help.is_focused(), "Tab did not reach the ? button");
+    help.click();
+    settle(&mut harness);
+    assert!(
+        harness.query_by_label("tag:cat").is_some(),
+        "the cheat sheet does not list tag:"
+    );
+    assert!(
+        harness
+            .get_by_role_and_label(Role::Button, "Close")
+            .is_focused(),
+        "Close is not focused"
+    );
+
+    // Section: Esc closes it and returns to the search box with the text kept
+    harness.key_press(Key::Escape);
+    settle(&mut harness);
+    assert!(harness.query_by_label("tag:cat").is_none(), "still open");
+    let search = harness.get_by_label("Search");
+    assert!(search.is_focused(), "search box not focused");
+    assert_eq!(search.value().as_deref(), Some("cat -ext:gif"));
 }

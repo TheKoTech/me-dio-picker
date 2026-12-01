@@ -66,6 +66,8 @@ pub struct App {
     /// Why the config couldn't be read or saved.
     config_error: Option<String>,
     add_dialog: Option<AddDialog>,
+    /// The search syntax cheat sheet is open; true on the frame it opens (focus Close).
+    help: Option<bool>,
     /// One import at a time; its result opens the editor.
     import: Option<Running>,
     /// Why the last import outside the Add dialog, or a gallery action, failed.
@@ -126,6 +128,7 @@ impl App {
             library: Opening::None,
             view: View::Gallery,
             add_dialog: None,
+            help: None,
             import: None,
             config,
             config_path,
@@ -342,8 +345,8 @@ impl App {
                 true
             })
         });
-        if !paste {
-            return;
+        if !paste || self.help.is_some() {
+            return; // the cheat sheet has nothing to paste into
         }
         let text_paste = |text: String| ctx.input_mut(|i| i.events.push(Event::Paste(text)));
         let gallery = matches!(self.view, View::Gallery);
@@ -390,6 +393,17 @@ impl App {
                 }
                 self.add_dialog = None;
             }
+        }
+    }
+
+    /// Spec: closing the cheat sheet returns to the search box with its text kept.
+    fn show_help(&mut self, ctx: &egui::Context, id: Id) {
+        let Some(focus) = &mut self.help else {
+            return;
+        };
+        if header::cheat_sheet(ctx, id, std::mem::take(focus)) {
+            self.help = None;
+            self.focus_search = true;
         }
     }
 
@@ -477,10 +491,12 @@ impl App {
             search_id,
             focus_search: focus,
         });
-        let out = header::show(ui, gallery, self.add_dialog.is_some());
+        let dialog_open = self.add_dialog.is_some() || self.help.is_some();
+        let out = header::show(ui, gallery, dialog_open);
         let mut toggle = false;
         match out.press {
             Some(Press::Add) => self.add_dialog = Some(AddDialog::new()),
+            Some(Press::Help) => self.help = Some(true),
             Some(Press::Settings) => {
                 self.view = View::Settings(Settings::new(&self.config));
                 return;
@@ -604,6 +620,7 @@ impl eframe::App for App {
             });
         if matches!(self.view, View::Gallery) {
             self.show_add_dialog(&ctx, search_id.with("add"));
+            self.show_help(&ctx, search_id.with("help"));
             self.show_name_form(&ctx, search_id.with("name form"));
             self.show_remove(&ctx, search_id.with("remove"));
         }

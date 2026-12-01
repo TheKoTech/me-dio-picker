@@ -71,7 +71,7 @@ fn the_grid_is_reachable_and_usable_from_the_keyboard() {
     };
     assert_eq!(focused(&harness), None, "a tile has focus before Tab");
 
-    // Section: Tab moves from the search box, past Add, into the grid
+    // Section: Tab moves from the search box, past ? and Add, into the grid
     tab_into_grid(&mut harness);
     let first = focused(&harness).expect("Tab did not focus a tile");
 

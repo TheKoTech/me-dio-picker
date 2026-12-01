@@ -1,19 +1,26 @@
-//! Search for the gallery box: typo-tolerant over item names, strict over tags; and tag
-//! suggestions for the editor. Spec: docs/spec/gallery.md#search, docs/spec/editor.md;
-//! why this algorithm: docs/DECISIONS.md, "fuzzy search".
+//! Search for the gallery box: typo-tolerant over item names, strict over tags, plus the query
+//! syntax (keywords, quotes, `-`, `~`); and tag suggestions for the editor.
+//! Spec: docs/spec/gallery.md#search and #search-syntax, docs/spec/editor.md; why this
+//! algorithm: docs/DECISIONS.md, "fuzzy search" and "search syntax".
 //!
-//! The query is split into terms at whitespace. Every term must match the item, in any order:
+//! The query is split into terms at whitespace (quotes keep spaces). A plain word matches:
 //! - by name: each of the term's words (split at anything not a letter or digit) matches some
 //!   word of the file name. Matches score by kind: exact, prefix, inside the word, then a prefix
 //!   with typos (see [`allowed_typos`]);
-//! - or by tag: the term equals one of the item's tags, ignoring case.
+//! - or by tag: the term equals one of the item's tags, ignoring case;
+//! - or, when it starts with `http://` or `https://`, by the hosting URL's start.
 //!
-//! A term starting with `http://` or `https://` instead matches items whose hosting URL starts
-//! with it, ignoring case: `https://tenor.com` keeps Tenor items, `https://` every linked one.
-//! Any name match outranks a tag or URL match.
+//! Every term must match, except that `-` terms must not match (exactly, never with typos) and
+//! of the `~` terms at least one must match. Any name match outranks a tag or URL match;
+//! other filters (`ext:`, `type:`, `url:`, `tag:*`) don't change the order.
+
+use crate::media::{self, Kind};
+use std::path::Path;
 
 /// Score of a term that matches a tag or URL; name word scores are doubled to stay above it.
 const TAG_SCORE: u32 = 1;
+/// Score of a quoted phrase found in the name: as much as an exact name word.
+const PHRASE_SCORE: u32 = 16;
 
 /// What the search looks at in one item.
 pub struct Target<'a> {
@@ -26,17 +33,222 @@ pub struct Target<'a> {
 /// Indices of `items` that match `query`, best match first; ties keep their input order.
 /// An empty query matches everything.
 pub fn rank<'a>(query: &str, items: impl IntoIterator<Item = Target<'a>>) -> Vec<usize> {
-    let terms: Vec<(String, Vec<String>)> = query
-        .split_whitespace()
-        .map(|t| (t.to_lowercase(), words(t)))
-        .collect();
+    let terms = parse(query);
     let mut hits: Vec<(usize, u32)> = items
         .into_iter()
         .enumerate()
-        .filter_map(|(i, item)| score(&terms, &item).map(|s| (i, s)))
+        .filter_map(|(i, item)| score(&terms, &Item::new(&item)).map(|s| (i, s)))
         .collect();
     hits.sort_by_key(|&(_, s)| std::cmp::Reverse(s)); // stable: ties stay in input order
     hits.into_iter().map(|(i, _)| i).collect()
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Mode {
+    Must,
+    /// `-term`
+    Not,
+    /// `~term`
+    Any,
+}
+
+#[derive(Debug, PartialEq)]
+enum Field {
+    /// A plain word: fuzzy name or exact tag.
+    Plain,
+    /// Quoted text, or `name:"…"`: substring of the file name.
+    Phrase,
+    /// `name:word`
+    Name,
+    Tag,
+    /// `tag:*`
+    AnyTag,
+    /// `url:text`: substring of the URL.
+    Url,
+    /// `url:*`
+    AnyUrl,
+    /// A plain word starting with `http://` or `https://`.
+    UrlStart,
+    Ext,
+    /// `type:image` or `type:video`; `None` for any other value, which matches nothing.
+    Type(Option<Kind>),
+}
+
+#[derive(Debug)]
+struct Term {
+    mode: Mode,
+    field: Field,
+    /// The value, lowercase, without keyword or quotes.
+    text: String,
+    /// `text` split into words, for fuzzy name matching.
+    words: Vec<String>,
+}
+
+/// The query as terms. Broken syntax is never an error (spec): an unclosed quote runs to the
+/// end, an empty keyword is ignored, unknown keywords are plain text.
+fn parse(query: &str) -> Vec<Term> {
+    let mut terms = Vec::new();
+    let mut rest = query.trim_start();
+    while !rest.is_empty() {
+        let head = rest.find(char::is_whitespace).unwrap_or(rest.len());
+        let (op, keyword) = prefix(&rest[..head]);
+        let at = op.len() + keyword.map_or(0, str::len);
+        let (value, quoted, after) = match rest[at..].strip_prefix('"') {
+            Some(inner) => {
+                let (value, after) = inner.split_once('"').unwrap_or((inner, ""));
+                (value, true, after)
+            }
+            None => (&rest[at..head], false, &rest[head..]),
+        };
+        terms.extend(term(op, keyword, value, quoted));
+        rest = after.trim_start();
+    }
+    terms
+}
+
+const KEYWORDS: [&str; 5] = ["tag:", "name:", "url:", "ext:", "type:"];
+
+/// A token's leading `-` or `~` (or "") and its keyword, if any.
+fn prefix(token: &str) -> (&str, Option<&'static str>) {
+    let op = &token[..usize::from(token.starts_with(['-', '~']))];
+    let lower = token[op.len()..].to_lowercase();
+    (op, KEYWORDS.into_iter().find(|k| lower.starts_with(k)))
+}
+
+fn term(op: &str, keyword: Option<&str>, value: &str, quoted: bool) -> Option<Term> {
+    let mode = match op {
+        // Spec: `~-x` is plain text.
+        "~" if !quoted && keyword.is_none() && value.starts_with('-') => {
+            return term("", None, &format!("~{value}"), false);
+        }
+        "~" => Mode::Any,
+        "-" => Mode::Not,
+        _ => Mode::Must,
+    };
+    let value = value.to_lowercase();
+    if value.is_empty() {
+        return None; // spec: an empty keyword, `-` or `~` is ignored
+    }
+    let field = match (keyword, quoted) {
+        (Some("tag:"), false) if value == "*" => Field::AnyTag,
+        (Some("tag:"), _) => Field::Tag,
+        (Some("url:"), false) if value == "*" => Field::AnyUrl,
+        (Some("url:"), _) => Field::Url,
+        (Some("ext:"), _) => Field::Ext,
+        (Some("type:"), _) => Field::Type(match value.as_str() {
+            "image" => Some(Kind::Image),
+            "video" => Some(Kind::Video),
+            _ => None,
+        }),
+        (_, true) => Field::Phrase,
+        (Some(_), false) => Field::Name,
+        (None, false) if value.starts_with("https://") || value.starts_with("http://") => {
+            Field::UrlStart
+        }
+        (None, false) => Field::Plain,
+    };
+    let text = match field {
+        Field::Ext => same_ext(value.strip_prefix('.').unwrap_or(&value)).to_owned(),
+        _ => value,
+    };
+    Some(Term {
+        mode,
+        field,
+        words: words(&text),
+        text,
+    })
+}
+
+/// `jpeg` and `jpg` are the same extension (spec).
+fn same_ext(ext: &str) -> &str {
+    if ext == "jpeg" { "jpg" } else { ext }
+}
+
+/// One item, prepared once for all terms.
+struct Item<'a> {
+    /// Lowercase file name with extension.
+    name: String,
+    words: Vec<String>,
+    /// Lowercase extension, `jpeg` as `jpg`; empty without one.
+    ext: String,
+    kind: Option<Kind>,
+    tags: &'a [String],
+    url: Option<String>,
+}
+
+impl<'a> Item<'a> {
+    fn new(target: &Target<'a>) -> Self {
+        let name = target.name.to_lowercase();
+        let ext = name.rsplit_once('.').map_or("", |(_, e)| e);
+        Item {
+            words: words(&name),
+            ext: same_ext(ext).to_owned(),
+            kind: media::kind(Path::new(target.name)),
+            tags: target.tags,
+            url: target.url.map(str::to_lowercase),
+            name,
+        }
+    }
+}
+
+/// Total score of an item, or `None` when it fails a term.
+fn score(terms: &[Term], item: &Item) -> Option<u32> {
+    let mut total = 0;
+    let mut any = None; // best `~` score; `Some(None)` while no `~` term matched yet
+    for term in terms {
+        match term.mode {
+            Mode::Must => total += matches(term, item)?,
+            Mode::Not if matches_exactly(term, item) => return None,
+            Mode::Not => {}
+            Mode::Any => any = Some(any.flatten().max(matches(term, item))),
+        }
+    }
+    match any {
+        Some(best) => best.map(|s| total + s),
+        None => Some(total),
+    }
+}
+
+/// Score of a matching term, or `None`.
+fn matches(term: &Term, item: &Item) -> Option<u32> {
+    let filter = |hit: bool| hit.then_some(0);
+    match term.field {
+        Field::Plain => {
+            let by_name = if term.words.is_empty() {
+                Some(0) // punctuation only: matches everything
+            } else {
+                name_score(&term.words, &item.words).map(|s| 2 * s)
+            };
+            let by_tag = item.tags.contains(&term.text).then_some(TAG_SCORE);
+            by_name.max(by_tag)
+        }
+        Field::Phrase => item.name.contains(&term.text).then_some(PHRASE_SCORE),
+        Field::Name if term.words.is_empty() => Some(0),
+        Field::Name => name_score(&term.words, &item.words).map(|s| 2 * s),
+        Field::Tag => item.tags.contains(&term.text).then_some(TAG_SCORE),
+        Field::UrlStart => item
+            .url
+            .as_ref()
+            .is_some_and(|u| u.starts_with(&term.text))
+            .then_some(TAG_SCORE),
+        _ => filter(matches_exactly(term, item)),
+    }
+}
+
+/// Whether the term matches without typos: how `-` terms and the filters match.
+fn matches_exactly(term: &Term, item: &Item) -> bool {
+    let url = item.url.as_deref();
+    match term.field {
+        Field::Plain => item.tags.contains(&term.text) || item.name.contains(&term.text),
+        Field::Phrase | Field::Name => item.name.contains(&term.text),
+        Field::Tag => item.tags.contains(&term.text),
+        Field::AnyTag => !item.tags.is_empty(),
+        Field::Url => url.is_some_and(|u| u.contains(&term.text)),
+        Field::AnyUrl => url.is_some(),
+        Field::UrlStart => url.is_some_and(|u| u.starts_with(&term.text)),
+        Field::Ext => item.ext == term.text,
+        Field::Type(kind) => kind.is_some() && item.kind == kind,
+    }
 }
 
 /// Up to `max` of the library's `tags` (with their use counts) that match `query` with typos,
@@ -55,28 +267,6 @@ pub fn suggest(query: &str, tags: &[(String, usize)], skip: &[String], max: usiz
         .take(max)
         .map(|(tag, _)| tag.clone())
         .collect()
-}
-
-/// Total score of an item, or `None` when a term matches none of name, tags and URL.
-fn score(terms: &[(String, Vec<String>)], item: &Target) -> Option<u32> {
-    let name = words(item.name);
-    let url = item.url.map(str::to_lowercase);
-    terms
-        .iter()
-        .map(|(term, term_words)| {
-            if term.starts_with("https://") || term.starts_with("http://") {
-                let linked = url.as_ref().is_some_and(|u| u.starts_with(term.as_str()));
-                return linked.then_some(TAG_SCORE);
-            }
-            let by_name = if term_words.is_empty() {
-                Some(0) // punctuation only: matches everything
-            } else {
-                name_score(term_words, &name).map(|s| 2 * s)
-            };
-            let by_tag = item.tags.iter().any(|t| t == term).then_some(TAG_SCORE);
-            by_name.max(by_tag)
-        })
-        .sum()
 }
 
 /// Every query word must match some word of the name.
@@ -153,6 +343,123 @@ mod tests {
             url: None,
         });
         rank(query, input).into_iter().map(|i| items[i].0).collect()
+    }
+
+    /// Names of the items matching `query`, for items given as (name, tags, url).
+    fn find_full<'a>(query: &str, items: &[(&'a str, Vec<String>, Option<&str>)]) -> Vec<&'a str> {
+        let input = items.iter().map(|(name, tags, url)| Target {
+            name,
+            tags,
+            url: *url,
+        });
+        rank(query, input).into_iter().map(|i| items[i].0).collect()
+    }
+
+    fn library() -> Vec<(&'static str, Vec<String>, Option<&'static str>)> {
+        vec![
+            (
+                "happy dance.gif",
+                tags(&["cat", "funny"]),
+                Some("https://tenor.com/view/a"),
+            ),
+            ("cat nap.MP4", tags(&["cat"]), None),
+            (
+                "dog.jpeg",
+                tags(&["meme"]),
+                Some("https://cdn.discordapp.com/d"),
+            ),
+            ("main.c", tags(&[]), None),
+            ("main.cpp", tags(&["none"]), None),
+            ("re zero.png", tags(&[]), None),
+        ]
+    }
+
+    #[test]
+    fn keywords_quotes_and_wildcards_filter_by_one_field() {
+        let items = library();
+        let find = |q| find_full(q, &items);
+        assert_eq!(find("tag:cat"), ["happy dance.gif", "cat nap.MP4"]);
+        assert_eq!(find("TAG:CAT"), ["happy dance.gif", "cat nap.MP4"], "case");
+        assert!(find("tag:ca").is_empty(), "tags match whole");
+        assert_eq!(
+            find("tag:*"),
+            ["happy dance.gif", "cat nap.MP4", "dog.jpeg", "main.cpp"]
+        );
+        assert_eq!(find("name:cat"), ["cat nap.MP4"], "the tag cat is ignored");
+        assert_eq!(find("name:cta"), ["cat nap.MP4"], "names keep typos");
+        assert_eq!(find(r#""py da""#), ["happy dance.gif"]);
+        assert_eq!(find(r#"name:"py da""#), ["happy dance.gif"]);
+        assert!(find(r#""pyda""#).is_empty(), "quotes are exact");
+        assert_eq!(
+            find(r#""e.gif""#),
+            ["happy dance.gif"],
+            "with the extension"
+        );
+        assert!(find(r#""funny""#).is_empty(), "quotes skip tags");
+        assert!(
+            find(r#""tag:cat""#).is_empty(),
+            "keywords inside quotes are text"
+        );
+        assert_eq!(find(r#""py da"#), ["happy dance.gif"], "unclosed quote");
+        assert_eq!(find("url:discord"), ["dog.jpeg"]);
+        assert_eq!(find("url:*"), ["happy dance.gif", "dog.jpeg"]);
+        assert_eq!(find("ext:c"), ["main.c"], "the whole extension");
+        assert_eq!(find("ext:.mp4"), ["cat nap.MP4"], "dot and case");
+        assert_eq!(find("ext:jpg"), ["dog.jpeg"], "jpg is jpeg");
+        assert_eq!(find("type:video"), ["cat nap.MP4"]);
+        assert_eq!(find("type:image").len(), 3);
+        assert!(find("type:gifs").is_empty(), "unknown value finds nothing");
+    }
+
+    #[test]
+    fn minus_excludes_exactly_and_tilde_needs_one_of_its_group() {
+        let items = library();
+        let find = |q| find_full(q, &items);
+        assert_eq!(find("-tag:*"), ["main.c", "re zero.png"]);
+        assert_eq!(find("tag:cat -nap"), ["happy dance.gif"], "name substring");
+        assert_eq!(find("tag:cat -funny"), ["cat nap.MP4"], "whole tag");
+        assert_eq!(
+            find("tag:cat -fun"),
+            ["happy dance.gif", "cat nap.MP4"],
+            "no prefixes"
+        );
+        assert_eq!(
+            find("tag:cat -cta"),
+            ["happy dance.gif", "cat nap.MP4"],
+            "no typos"
+        );
+        assert_eq!(find("tag:* -https://"), ["cat nap.MP4", "main.cpp"]);
+        assert_eq!(
+            find(r#"-"py da" -ext:c tag:*"#),
+            ["cat nap.MP4", "dog.jpeg", "main.cpp"]
+        );
+        assert_eq!(
+            find("~ext:gif ~ext:mp4"),
+            ["happy dance.gif", "cat nap.MP4"]
+        );
+        assert_eq!(find("~ext:gif ~ext:mp4 -tag:funny"), ["cat nap.MP4"]);
+        assert_eq!(find("~tag:meme ~tag:funny tag:cat"), ["happy dance.gif"]);
+        assert_eq!(
+            find("~dgo"),
+            ["dog.jpeg"],
+            "one ~ term is required; typos kept"
+        );
+    }
+
+    #[test]
+    fn broken_or_unknown_syntax_is_plain_text() {
+        let items = library();
+        let find = |q| find_full(q, &items);
+        let all = find("");
+        assert_eq!(find("tag: - ~ \"\""), all, "empty keywords are ignored");
+        assert_eq!(find("tag: dog"), ["dog.jpeg"], "space after the colon");
+        assert_eq!(find("re:zero"), ["re zero.png"], "unknown keyword");
+        assert_eq!(find("+dog"), ["dog.jpeg"], "+ is text");
+        assert!(
+            find("folder:dog").is_empty(),
+            "folder: is text, so \"folder\" must match"
+        );
+        assert_eq!(find("~-dog"), ["dog.jpeg"], "~- is text");
     }
 
     #[test]

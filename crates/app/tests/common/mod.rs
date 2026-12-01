@@ -140,15 +140,17 @@ pub fn settle(harness: &mut Harness<mdp::App>) {
     }
 }
 
-/// From the search box into the grid: Tab passes the Add button first (spec: search, Add, grid).
+/// From the search box into the grid: Tab passes `?` and Add first (spec: search, ?, Add, grid).
 pub fn tab_into_grid(harness: &mut Harness<mdp::App>) {
+    harness.key_press(egui::Key::Tab);
     harness.key_press(egui::Key::Tab);
     harness.key_press(egui::Key::Tab);
     settle(harness);
 }
 
-/// From the grid back to the search box, past the Add button.
+/// From the grid back to the search box, past Add and `?`.
 pub fn tab_back_to_search(harness: &mut Harness<mdp::App>) {
+    harness.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::Tab);
     harness.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::Tab);
     harness.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::Tab);
     settle(harness);

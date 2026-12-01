@@ -256,8 +256,8 @@
       "dependencies": [
         "feat-024"
       ],
-      "status": "planned",
-      "evidence": ""
+      "status": "done",
+      "evidence": "2026-12-01 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK (core search: tag:/tag:*/name:/quotes/url:/url:*/ext: (whole, dot, jpg=jpeg)/type: incl. unknown value; - exact with no typos or prefixes, -tag:*, -https://, ~ group; broken syntax as plain text; e2e tests/search.rs: cat -ext:gif filters the grid, Tab reaches ?, cheat sheet opens with Close focused, Esc returns to the search with the text kept). The exclude test checked to fail with fuzzy excludes. Awaiting the user's check."
     },
     {
       "id": "feat-026",
