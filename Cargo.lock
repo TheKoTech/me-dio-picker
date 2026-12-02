@@ -2073,10 +2073,12 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 name = "mdp"
 version = "0.1.0"
 dependencies = [
+ "directories",
  "eframe",
  "egui_extras",
  "egui_kittest",
  "mdp-core",
+ "percent-encoding",
  "rfd",
  "serde",
  "serde_json",

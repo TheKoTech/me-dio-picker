@@ -2,7 +2,7 @@
 //! running mdp, or becomes it ([`mdp::service`]).
 
 use mdp::Launch;
-use mdp::service::{self, Command};
+use mdp::service::{self, Command, link};
 use std::process::ExitCode;
 
 const USAGE: &str =
@@ -24,6 +24,7 @@ fn args() -> Result<Command, String> {
     let launch = match (&args[..], &gallery) {
         (["--quit"], None) => return Ok(Command::Quit),
         (["--service"], None) => return Ok(Command::Service),
+        (["--link", uri], None) => return link::parse(uri).map(Command::Link),
         ([], _) => Launch::Gallery,
         (["--add"], _) => Launch::Pick,
         (["--add", file], _) => Launch::Add((*file).into()),

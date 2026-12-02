@@ -5,6 +5,7 @@
 
 use super::{Incoming, Reply, Request};
 use std::io::{self, Read};
+use std::net::TcpListener;
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
 use tiny_http::{Header, Method, Response, Server};
@@ -22,15 +23,15 @@ pub struct Endpoint {
 }
 
 impl Endpoint {
-    /// Listen on `address` (port 0: any free one) and answer requests carrying `key` on
+    /// Answer requests carrying `key` on `listener` (bound by mdp, or passed by systemd) on
     /// background threads: each goes to `requests` with a reply channel, then `wake` runs.
     pub fn start(
-        address: &str,
+        listener: TcpListener,
         key: &str,
         requests: Sender<Incoming>,
         wake: impl Fn() + Send + Sync + 'static,
     ) -> io::Result<Self> {
-        let server = Server::http(address).map_err(io::Error::other)?;
+        let server = Server::from_listener(listener, None).map_err(io::Error::other)?;
         let port = server
             .server_addr()
             .to_ip()

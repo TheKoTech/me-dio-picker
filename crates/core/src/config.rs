@@ -164,8 +164,9 @@ pub fn load(path: &Path) -> io::Result<Config> {
     Ok(config)
 }
 
+/// Only the user can read the file: it holds the endpoint key.
 pub fn save(path: &Path, config: &Config) -> io::Result<()> {
-    index::write_atomic(path, &serde_json::to_vec_pretty(config)?)
+    index::write_atomic_mode(path, &serde_json::to_vec_pretty(config)?, 0o600)
 }
 
 #[cfg(test)]
@@ -190,6 +191,13 @@ mod tests {
         };
         save(&path, &config).unwrap();
         assert_eq!(load(&path).unwrap(), config);
+        // The key is a secret: others can't read the file.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+            assert_eq!(mode & 0o077, 0, "mode {mode:o}");
+        }
     }
 
     #[test]

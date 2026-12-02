@@ -70,8 +70,9 @@ pub struct App {
     config_path: Option<PathBuf>,
     /// Why the config couldn't be read or saved.
     config_error: Option<String>,
-    /// Why the local endpoint can't listen (shown in Settings).
-    endpoint_error: Option<String>,
+    /// Why the local endpoint can't listen, or the integration couldn't be installed (shown in
+    /// Settings).
+    integration_error: Option<String>,
     add_dialog: Option<AddDialog>,
     /// The search syntax cheat sheet is open; true on the frame it opens (focus Close).
     help: Option<bool>,
@@ -137,7 +138,7 @@ impl App {
             config,
             config_path,
             config_error,
-            endpoint_error: None,
+            integration_error: None,
             error: None,
             picking: None,
             name_form: None,
@@ -199,10 +200,10 @@ impl App {
         (self.config.integration && !key.is_empty()).then(|| key.clone())
     }
 
-    /// The local endpoint couldn't start; Settings says why until the integration is switched
-    /// off.
-    pub fn endpoint_failed(&mut self, error: String) {
-        self.endpoint_error = Some(error);
+    /// The local endpoint couldn't start, or installing or removing the integration failed;
+    /// Settings says why until the integration is switched off.
+    pub fn integration_failed(&mut self, error: String) {
+        self.integration_error = Some(error);
     }
 
     /// Quit was asked for (and confirmed, if something was open).
@@ -668,17 +669,17 @@ impl App {
         let View::Settings(view) = &mut self.view else {
             return;
         };
-        let endpoint_error = self.endpoint_error.as_deref();
+        let integration_error = self.integration_error.as_deref();
         match view.show(
             ui,
             &mut self.config,
             self.clipboard.as_mut(),
-            endpoint_error,
+            integration_error,
         ) {
             settings::Outcome::Stay => {}
             settings::Outcome::Changed => {
                 if !self.config.integration {
-                    self.endpoint_error = None;
+                    self.integration_error = None;
                 }
                 self.save_config();
             }

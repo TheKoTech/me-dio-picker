@@ -337,12 +337,12 @@ mod endpoint {
     use mdp::service::http::Endpoint;
     use mdp::service::{Incoming, Reply};
     use std::io::{Read, Write};
-    use std::net::TcpStream;
+    use std::net::{TcpListener, TcpStream};
     use std::sync::mpsc::{self, Receiver};
     use std::time::Duration;
 
     /// A raw HTTP POST; the status and body of the answer.
-    fn post(port: u16, path: &str, host: &str, key: &str, body: &str) -> (u16, String) {
+    pub(crate) fn post(port: u16, path: &str, host: &str, key: &str, body: &str) -> (u16, String) {
         let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
         write!(
             stream,
@@ -389,7 +389,13 @@ mod endpoint {
         harness.get_by_label("Search").type_text("wi");
         settle(&mut harness);
         let (tx, rx) = mpsc::channel();
-        let endpoint = Endpoint::start("127.0.0.1:0", "secret", tx, || {}).unwrap();
+        let endpoint = Endpoint::start(
+            TcpListener::bind("127.0.0.1:0").unwrap(),
+            "secret",
+            tx,
+            || {},
+        )
+        .unwrap();
         let port = endpoint.port();
         let host = format!("127.0.0.1:{port}");
         let has = format!(r#"{{"url": "{LINK}"}}"#);
@@ -434,5 +440,113 @@ mod endpoint {
 
         assert_eq!(value(&harness, "Name"), "panorama", "busy save lost input");
         assert!(!harness.state().wants_quit(), "an op in the body quit");
+    }
+}
+
+/// An mdp that systemd starts on demand takes the sockets it is passed. `systemd-socket-activate`
+/// (part of systemd) stands in for the user's systemd: nothing is installed or started in the
+/// user's session, and every folder mdp uses is temporary.
+#[cfg(target_os = "linux")]
+mod started_by_systemd {
+    use super::endpoint::post;
+    use super::{LINK, found, setup};
+    use mdp::service::Reply;
+    use mdp_core::config;
+    use std::net::TcpListener;
+    use std::path::Path;
+    use std::process::{Child, Command, ExitStatus};
+    use std::time::{Duration, Instant};
+
+    /// `program` with only the temporary folders as its environment (no display, no session bus).
+    fn isolated(program: &str, home: &Path) -> Command {
+        let mut command = Command::new(program);
+        command
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+            .env("HOME", home)
+            .env("XDG_RUNTIME_DIR", home.join("run"))
+            .env("XDG_CONFIG_HOME", home.join("config"))
+            .env("XDG_CACHE_HOME", home.join("cache"))
+            .env("XDG_DATA_HOME", home.join("data"));
+        command
+    }
+
+    fn wait(child: &mut Child) -> ExitStatus {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            if let Some(status) = child.try_wait().unwrap() {
+                return status;
+            }
+            if Instant::now() > deadline {
+                child.kill().unwrap();
+                panic!("mdp didn't exit");
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    #[test]
+    fn mdp_started_on_demand_answers_on_the_sockets_systemd_passed() {
+        if Command::new("systemd-socket-activate")
+            .arg("--version")
+            .output()
+            .is_err()
+        {
+            eprintln!("skipped: systemd-socket-activate isn't installed");
+            return;
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path();
+        let mut config = config::load(&setup(home)).unwrap();
+        config.integration = true;
+        config.integration_key = "secret".into();
+        config::save(&home.join("config/mdp/config.json"), &config).unwrap();
+        let socket = home.join("run/mdp/control.sock");
+        std::fs::create_dir_all(socket.parent().unwrap()).unwrap();
+        // A free port, never the real one.
+        let port = TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+
+        // Section: the first request starts mdp, which answers it on the passed port
+        let mut service = isolated("systemd-socket-activate", home)
+            .arg(format!("--listen={}", socket.display()))
+            .arg(format!("--listen=127.0.0.1:{port}"))
+            .args([
+                "-E",
+                "HOME",
+                "-E",
+                "XDG_RUNTIME_DIR",
+                "-E",
+                "XDG_CONFIG_HOME",
+            ])
+            .args(["-E", "XDG_CACHE_HOME", "-E", "XDG_DATA_HOME"])
+            .args([env!("CARGO_BIN_EXE_mdp"), "--service"])
+            .spawn()
+            .unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while std::net::TcpStream::connect(("127.0.0.1", port)).is_err() {
+            assert!(Instant::now() < deadline, "nothing listens on the port");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let host = format!("127.0.0.1:{port}");
+        let has = format!(r#"{{"url": "{LINK}"}}"#);
+        let (status, body) = post(port, "/v1/has", &host, "secret", &has);
+        assert_eq!(status, 200, "{body}");
+        let reply: Reply = serde_json::from_str(&body).unwrap();
+        assert_eq!(reply, found("wide", "Memes"));
+
+        // Section: a launch reaches it on the passed control socket
+        let mut quit = isolated(env!("CARGO_BIN_EXE_mdp"), home)
+            .arg("--quit")
+            .spawn()
+            .unwrap();
+        let quit = wait(&mut quit);
+        assert!(quit.success(), "--quit: {quit}");
+        assert!(wait(&mut service).success(), "service exit");
+        // The socket file is systemd's: mdp leaves it for the next start.
+        assert!(socket.exists(), "mdp removed systemd's socket");
     }
 }

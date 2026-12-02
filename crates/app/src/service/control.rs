@@ -12,6 +12,9 @@ use std::sync::Arc;
 use std::sync::mpsc::{self, Sender};
 use std::time::{Duration, Instant};
 
+/// The control socket's name in [`dir`].
+pub const SOCKET: &str = "control.sock";
+
 /// How long a launch waits for another launch that is becoming the owner.
 const WAIT: Duration = Duration::from_secs(2);
 
@@ -22,11 +25,11 @@ pub enum Role {
     Owner(Owner),
 }
 
-/// Holds the socket and the lock. Dropping it removes the socket, then releases the lock, so the
-/// next launch becomes the owner.
+/// Holds the socket and the lock. Dropping it removes the socket (unless systemd made it), then
+/// releases the lock, so the next launch becomes the owner.
 pub struct Owner {
     listener: UnixListener,
-    socket: PathBuf,
+    socket: Option<PathBuf>,
     _lock: File,
 }
 
@@ -40,17 +43,13 @@ pub fn dir() -> Option<PathBuf> {
 /// while nothing answers yet waits for that owner to bind, up to [`WAIT`].
 pub fn claim(dir: &Path) -> io::Result<Role> {
     DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
-    let socket = dir.join("control.sock");
+    let socket = dir.join(SOCKET);
     let deadline = Instant::now() + WAIT;
     loop {
         if let Ok(stream) = UnixStream::connect(&socket) {
             return Ok(Role::Client(stream));
         }
-        let lock = File::options()
-            .create(true)
-            .truncate(false)
-            .write(true)
-            .open(dir.join("lock"))?;
+        let lock = lock_file(dir)?;
         match lock.try_lock() {
             Ok(()) => {
                 // Left by an owner that crashed: the lock was free.
@@ -61,7 +60,7 @@ pub fn claim(dir: &Path) -> io::Result<Role> {
                 let listener = UnixListener::bind(&socket)?;
                 return Ok(Role::Owner(Owner {
                     listener,
-                    socket,
+                    socket: Some(socket),
                     _lock: lock,
                 }));
             }
@@ -76,6 +75,30 @@ pub fn claim(dir: &Path) -> io::Result<Role> {
         }
         std::thread::sleep(Duration::from_millis(20));
     }
+}
+
+/// Become the owner with the control socket systemd listened on and passed to this mdp
+/// (docs/background-service/DESIGN.md, Concept 7). The socket file stays systemd's.
+pub fn adopt(dir: &Path, listener: UnixListener) -> io::Result<Owner> {
+    DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
+    let lock = lock_file(dir)?;
+    match lock.try_lock() {
+        Ok(()) => Ok(Owner {
+            listener,
+            socket: None,
+            _lock: lock,
+        }),
+        Err(TryLockError::WouldBlock) => Err(io::Error::other("another mdp is running")),
+        Err(TryLockError::Error(e)) => Err(e),
+    }
+}
+
+fn lock_file(dir: &Path) -> io::Result<File> {
+    File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(dir.join("lock"))
 }
 
 impl Owner {
@@ -100,7 +123,9 @@ impl Owner {
 
 impl Drop for Owner {
     fn drop(&mut self) {
-        let _ = fs::remove_file(&self.socket);
+        if let Some(socket) = &self.socket {
+            let _ = fs::remove_file(socket);
+        }
     }
 }
 

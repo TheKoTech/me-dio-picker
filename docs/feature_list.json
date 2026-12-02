@@ -324,8 +324,8 @@
       "dependencies": [
         "feat-032"
       ],
-      "status": "todo",
-      "evidence": ""
+      "status": "testing",
+      "evidence": "2026-12-02: cargo fmt --all --check ok; cargo clippy --workspace --all-targets -- -D warnings ok; cargo test --workspace ok (18 binaries, 0 failures), incl. service::link::tests (link parsing), service::systemd::tests (install/remove into temp folders with recorded commands; exe quoting), config 0600 check, and tests/service.rs started_by_systemd::mdp_started_on_demand_answers_on_the_sockets_systemd_passed (systemd-socket-activate starts the real binary with temp env: has over the passed port, --quit over the passed control socket, socket file kept; checked failing with the socket removed). Smoke run of --link with temp folders. Real install and xdg-open not run by the agent: waits for the user's manual check (DESIGN.md item 6 Log)."
     },
     {
       "id": "feat-034",

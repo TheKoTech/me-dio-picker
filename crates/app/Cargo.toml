@@ -9,8 +9,10 @@ publish.workspace = true
 
 [dependencies]
 mdp-core.workspace = true
+directories.workspace = true
 eframe.workspace = true
 egui_extras.workspace = true
+percent-encoding.workspace = true
 rfd.workspace = true
 serde.workspace = true
 serde_json.workspace = true

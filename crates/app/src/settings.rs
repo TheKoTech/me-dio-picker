@@ -33,13 +33,13 @@ impl Settings {
         }
     }
 
-    /// `endpoint_error`: why the endpoint can't listen, if it can't.
+    /// `integration_error`: why the endpoint can't listen or the integration isn't installed.
     pub fn show(
         &mut self,
         ui: &mut egui::Ui,
         config: &mut Config,
         clipboard: &mut dyn Clipboard,
-        endpoint_error: Option<&str>,
+        integration_error: Option<&str>,
     ) -> Outcome {
         if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
             || pixel::button(ui, "Back", true).clicked()
@@ -77,7 +77,7 @@ impl Settings {
         if pixel::checkbox(ui, &mut config.allow_http, "Allow http:// downloads").changed() {
             outcome = Outcome::Changed;
         }
-        if self.integrations(ui, config, clipboard, endpoint_error) {
+        if self.integrations(ui, config, clipboard, integration_error) {
             outcome = Outcome::Changed;
         }
         ui.add_space(16.0);
@@ -93,7 +93,7 @@ impl Settings {
         ui: &mut egui::Ui,
         config: &mut Config,
         clipboard: &mut dyn Clipboard,
-        endpoint_error: Option<&str>,
+        integration_error: Option<&str>,
     ) -> bool {
         ui.add_space(16.0);
         pixel::text(ui, "Integrations", theme::DIM);
@@ -131,7 +131,7 @@ impl Settings {
                 }
             });
         }
-        for error in [endpoint_error, self.error.as_deref()]
+        for error in [integration_error, self.error.as_deref()]
             .into_iter()
             .flatten()
         {

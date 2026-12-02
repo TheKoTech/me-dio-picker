@@ -7,6 +7,9 @@
 #[cfg(unix)]
 pub mod control;
 pub mod http;
+pub mod link;
+#[cfg(unix)]
+pub mod systemd;
 
 use crate::{App, Launch};
 use eframe::egui;
@@ -39,6 +42,8 @@ pub enum Command {
     Quit,
     /// `mdp --service`: start without a window.
     Service,
+    /// `mdp --link <uri>`: an `mdp://` link, as [`link::parse`] read it.
+    Link(Request),
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -91,7 +96,13 @@ pub struct Found {
 pub fn run(command: Command) -> ExitCode {
     #[cfg(unix)]
     if let Some(dir) = control::dir() {
-        return match control::claim(&dir) {
+        // Started by systemd (the browser integration's socket): it already listens for us.
+        let passed = systemd::listeners();
+        let role = match passed.control {
+            Some(listener) => control::adopt(&dir, listener).map(control::Role::Owner),
+            None => control::claim(&dir),
+        };
+        return match role {
             Ok(control::Role::Client(stream)) => client(stream, command),
             Ok(control::Role::Owner(owner)) => {
                 let (tx, rx) = mpsc::channel();
@@ -105,15 +116,35 @@ pub fn run(command: Command) -> ExitCode {
                     slot: slot.clone(),
                     endpoint: None,
                     failed: false,
+                    passed: passed.http,
+                    install: systemd::Install::system(),
+                    on: None,
                 };
-                own(command, rx, slot, Some(integration))
+                let (code, integration_on) = own(command, rx, slot, Some(integration));
+                drop(owner);
+                if integration_on {
+                    hand_back();
+                }
+                code
             }
             Err(e) => fail(format!("Can't reach mdp: {e}")),
         };
     }
     // Nothing can reach this mdp: it exits when its window closes, as before, and doesn't listen
     // for integrations either.
-    own(command, mpsc::channel().1, Slot::default(), None)
+    own(command, mpsc::channel().1, Slot::default(), None).0
+}
+
+/// With the browser integration on, systemd listens again once this mdp released the socket and
+/// the port, so the next launch or request starts mdp (a no-op when systemd started this one).
+#[cfg(unix)]
+fn hand_back() {
+    let Some(mut install) = systemd::Install::system().filter(systemd::Install::installed) else {
+        return;
+    };
+    if let Err(e) = install.listen() {
+        eprintln!("Can't hand the browser integration back to systemd: {e}");
+    }
 }
 
 fn fail(message: impl std::fmt::Display) -> ExitCode {
@@ -126,6 +157,12 @@ fn client(stream: std::os::unix::net::UnixStream, command: Command) -> ExitCode 
     let request = match command {
         Command::Service => return ExitCode::SUCCESS, // already running
         Command::Quit => Request::Quit,
+        Command::Link(mut request) => {
+            if let Request::Launch { token, .. } = &mut request {
+                *token = std::env::var("XDG_ACTIVATION_TOKEN").ok();
+            }
+            request
+        }
         Command::Launch { gallery, launch } => Request::Launch {
             gallery: gallery.map(listed),
             launch: match launch {
@@ -154,21 +191,23 @@ fn listed(arg: String) -> String {
     }
 }
 
-/// Become the owner: start the app as `command` asks, then serve `requests`.
+/// Become the owner: start the app as `command` asks, then serve `requests`. Also says whether
+/// the browser integration was on when this mdp exited.
 fn own(
     command: Command,
     requests: Receiver<Incoming>,
     slot: Slot,
     integration: Option<Integration>,
-) -> ExitCode {
+) -> (ExitCode, bool) {
     let config_path = config::default_path();
-    let (gallery, launch, window) = match command {
-        Command::Quit => return ExitCode::SUCCESS, // nothing runs
-        Command::Service => (None, Launch::Gallery, false),
+    let (gallery, launch, window, link) = match command {
+        Command::Quit => return (ExitCode::SUCCESS, false), // nothing runs
+        Command::Service => (None, Launch::Gallery, false, None),
+        Command::Link(request) => (None, Launch::Gallery, false, Some(request)),
         Command::Launch { gallery, launch } => {
             match start_gallery(gallery.as_deref(), &launch, config_path.as_deref()) {
-                Ok(gallery) => (gallery, launch, true),
-                Err(e) => return fail(e),
+                Ok(gallery) => (gallery, launch, true, None),
+                Err(e) => return (fail(e), false),
             }
         }
     };
@@ -190,7 +229,17 @@ fn own(
         slot,
         integration,
     };
-    resident.serve(window.then(Opening::default))
+    let mut window = window.then(Opening::default);
+    if let Some(request) = link {
+        // As if the link had reached a running mdp: errors print, as a launch's do.
+        let (tx, rx) = mpsc::channel();
+        window = resident.handle(request, tx);
+        if let Ok(Reply::Error { message }) = rx.try_recv() {
+            return (fail(message), false);
+        }
+    }
+    let code = resident.serve(window);
+    (code, resident.app.integration_key().is_some())
 }
 
 /// The gallery to open instead of the last one, checked before any window opens (spec: errors
@@ -268,10 +317,30 @@ struct Integration {
     endpoint: Option<http::Endpoint>,
     /// Listening failed; not retried until the switch is turned off and on.
     failed: bool,
+    /// The port systemd listened on for this mdp, used when the endpoint starts.
+    passed: Option<std::net::TcpListener>,
+    /// Installs the units and the link handler when the switch changes; `None` without a home.
+    #[cfg(unix)]
+    install: Option<systemd::Install>,
+    /// The switch as last seen (`None`: not yet).
+    on: Option<bool>,
 }
 
 impl Integration {
     fn sync(&mut self, app: &mut App) {
+        let on = app.integration_key().is_some();
+        if self.on.replace(on).is_some_and(|was| was != on) {
+            #[cfg(unix)]
+            if let Some(install) = &mut self.install {
+                let (done, verb) = match on {
+                    true => (install.on(), "install"),
+                    false => (install.off(), "remove"),
+                };
+                if let Err(e) = done {
+                    app.integration_failed(format!("Can't {verb} the browser integration: {e}"));
+                }
+            }
+        }
         let Some(key) = app.integration_key() else {
             self.endpoint = None;
             self.failed = false;
@@ -285,11 +354,15 @@ impl Integration {
         }
         let slot = self.slot.clone();
         let requests = self.requests.clone();
-        match http::Endpoint::start(http::ADDRESS, &key, requests, move || wake(&slot)) {
+        let listener = match self.passed.take() {
+            Some(listener) => Ok(listener),
+            None => std::net::TcpListener::bind(http::ADDRESS),
+        };
+        match listener.and_then(|l| http::Endpoint::start(l, &key, requests, move || wake(&slot))) {
             Ok(endpoint) => self.endpoint = Some(endpoint),
             Err(e) => {
                 self.failed = true;
-                app.endpoint_failed(format!("Can't listen on {}: {e}", http::ADDRESS));
+                app.integration_failed(format!("Can't listen on {}: {e}", http::ADDRESS));
             }
         }
     }

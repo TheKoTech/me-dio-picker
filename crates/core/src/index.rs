@@ -51,12 +51,26 @@ pub fn save(root: &Path, index: &Index) -> io::Result<()> {
 
 /// Write then rename, so a crash never leaves a half-written file. Creates missing folders.
 pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    write_atomic_mode(path, bytes, 0o666)
+}
+
+/// [`write_atomic`] with Unix permissions `mode` (before the umask), set when the file is
+/// created, so a secret is never readable by others, not even for a moment.
+pub(crate) fn write_atomic_mode(path: &Path, bytes: &[u8], mode: u32) -> io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
     let mut tmp = path.as_os_str().to_owned();
     tmp.push(format!(".tmp{}", std::process::id()));
-    std::fs::write(&tmp, bytes)?;
+    // A leftover from a crash would keep its own permissions.
+    let _ = std::fs::remove_file(&tmp);
+    let mut options = std::fs::File::options();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, mode);
+    #[cfg(not(unix))]
+    let _ = mode;
+    io::Write::write_all(&mut options.open(&tmp)?, bytes)?;
     std::fs::rename(tmp, path)
 }
 
