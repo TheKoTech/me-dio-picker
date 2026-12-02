@@ -5,7 +5,7 @@
 Level: executing
 Checkpoints: facts (user waived concept and file plan on 2026-12-02: "carry on unless blockers or a change of plans")
 Approved: facts 2026-12-02
-Next action: work item 3.
+Next action: work item 4.
 
 ## Decisions
 
@@ -247,7 +247,7 @@ Log:
 - `grep -ri tenor crates/`: only unit-test data, plus the search cheat sheet examples in `crates/app/src/header.rs` (`url:tenor`, `https://tenor.com`), which mirror spec/gallery.md and change no behaviour; left as product text.
 - Checks: `cargo fmt --all --check` ok; `cargo clippy --workspace --all-targets -- -D warnings` ok; `cargo test --workspace` ok (17 test binaries, 0 failures).
 
-#### 3. App survives windows and handles requests (todo) — feat-030
+#### 3. App survives windows and handles requests (done) — feat-030
 
 Goal: `App::new(&Context…)`, `attach`, `busy`, `handle` for `Launch`, `Has`, `Save`, plus the quit confirmation, all testable in-process.
 Files: `crates/app/src/app.rs`, `add.rs` (`Job::Download`), `editor.rs` (`Proposal`, preview reload), `gallery/mod.rs`, `crates/app/src/service/mod.rs` (types only, for now), `crates/app/tests/service.rs`.
@@ -255,6 +255,11 @@ Steps: move the `Request`/`Reply` types in; implement `handle` per Concept 4; `L
 Checks (e2e with egui_kittest): second `Launch` keeps the typed search; `Launch` with another gallery switches; `Launch{Add}` while the editor is open → `Busy` and the editor's typed text stays; `Has` hit/miss/unknown gallery leaves the query untouched; `Save` with a known link opens that item's editor with the proposed name; `attach` with a new context keeps the query and editor text. Standard checks.
 Done when: all pass; the binary still behaves as before (main.rs unchanged except `App::new` signature).
 Log:
+- 2026-12-02: `service/mod.rs`: `Request`, `Reply`, `Found` (serde, as in Interfaces); `Launch` derives serde. `app.rs`: `App::new(&Context, …)`; `attach` (theme, gallery and editor previews restart, focus); `busy` (editor, Add dialog, import, folder picker, Name dialog, remove confirmation, quit question); `handle` for `Launch` (same gallery: `Opened`, nothing changes; other gallery or an import: `Busy` when busy, else `switch` / `start_import`; today's errors as `Error`), `Has` (open gallery from memory after waiting for its scan, another one via `Library::open`), `Save` (known link → `Editor::new` + `propose`; else `Job::Download` with the proposal carried on `Running` and applied when the editor opens), `Quit` (busy → "Quit mdp? The open editor's changes are lost." Quit/Cancel, else `wants_quit`). `add.rs`: `Job::Download { media, url }` replaces `Job::Url` (the Add dialog sends `media: None`). `editor.rs`: `Proposal`, `propose`, `attach`; `Media::new`. `gallery/mod.rs`: `attach` (new context, `items_shifted`, scrolls back to the last viewport). `main.rs` and the tests: only the `App::new` argument. `serde` added to the app crate now (needed by the types).
+- Deviations (no user-visible change from Facts): the quit question is drawn instead of the view (a blank background), because the editor reads Esc/Enter/Ctrl+S before any modal; its state is kept and returns on Cancel. A launch that starts an import while Settings is open returns to the gallery first (Settings holds no unsaved input; the import's editor only opens from the gallery). `handle` focuses the window with `ViewportCommand::Focus` for every non-error reply except `Has`; item 4 adds the token and urgency.
+- For item 4: background threads started before a window closed (scan, import, folder picker) still hold the old context, so their result is drawn on the new window's next repaint, not at once. Route their wake-ups through the shared context slot when the owner loop exists.
+- Tests: `crates/app/tests/service.rs`: `requests_to_a_running_app_keep_what_the_user_typed` (plain and same-gallery launch keep the search; unknown gallery error; has hit in the open and another gallery, miss, unknown gallery, view untouched; save with a known link opens that item's editor with the proposed name and tags, folder ignored; add/switch/save while the editor is open → busy, typed name kept; moving the app into a new harness window keeps the editor text and the search; nothing saved without Update; launch for another gallery switches) and `quitting_with_an_open_editor_asks_first` (Cancel keeps the editor's text, Quit sets `wants_quit`). Both fail when the editor is dropped from `busy` (checked). Save for an unknown link (download) is not covered: it needs the network; it reuses the Add dialog's download path.
+- Checks: `cargo fmt --all --check` ok; `cargo clippy --workspace --all-targets -- -D warnings` ok; `cargo test --workspace` ok (18 test binaries, 0 failures).
 
 #### 4. Single instance, resident owner, idle exit, quit (todo) — feat-031
 

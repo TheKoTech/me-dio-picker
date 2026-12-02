@@ -12,6 +12,7 @@ mdp-core.workspace = true
 eframe.workspace = true
 egui_extras.workspace = true
 rfd.workspace = true
+serde.workspace = true
 
 [dev-dependencies]
 egui_kittest.workspace = true

@@ -294,8 +294,8 @@
       "dependencies": [
         "feat-029"
       ],
-      "status": "todo",
-      "evidence": ""
+      "status": "done",
+      "evidence": "2026-12-02: cargo fmt --all --check ok; cargo clippy --workspace --all-targets -- -D warnings ok; cargo test --workspace ok (18 binaries, 0 failures), incl. new crates/app/tests/service.rs (requests_to_a_running_app_keep_what_the_user_typed, quitting_with_an_open_editor_asks_first; both fail with the editor dropped from busy). Not covered: save of an unknown link (needs network)."
     },
     {
       "id": "feat-031",

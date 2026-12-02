@@ -72,6 +72,8 @@ pub struct Gallery {
     resized_at: Option<Instant>,
     /// Last frame's visible part of the grid (content coordinates), to keep its place on resize.
     viewport: Option<Rect>,
+    /// Scroll here next frame: the place the closed window showed (see [`Self::attach`]).
+    scroll_to: Option<f32>,
     /// The current card had keyboard focus last frame.
     current_focused: bool,
     content_height: f32,
@@ -109,6 +111,7 @@ impl Gallery {
             min_col: 0.0,
             resized_at: None,
             viewport: None,
+            scroll_to: None,
             current_focused: false,
             content_height: 0.0,
             slots: HashMap::new(),
@@ -155,6 +158,14 @@ impl Gallery {
         self.flash = None;
         self.derive();
         self.refilter();
+    }
+
+    /// The window was reopened with `ctx`: previews restart (the old textures are gone) and the
+    /// grid scrolls back to where it was.
+    pub fn attach(&mut self, ctx: &egui::Context) {
+        self.ctx = ctx.clone();
+        self.scroll_to = self.viewport.map(|v| v.min.y);
+        self.items_shifted();
     }
 
     /// Make item `i` the grid's Tab stop and focus it, if the query shows it.
@@ -220,6 +231,9 @@ impl Gallery {
         self.upload(ui.ctx());
         let width = ui.available_width().floor();
         let mut area = egui::ScrollArea::vertical().auto_shrink(false);
+        if let Some(y) = self.scroll_to.take() {
+            area = area.vertical_scroll_offset(y);
+        }
         if self.layout_width != Some(width) || self.min_col != min_col {
             // Spec: a resize (or a new column width) keeps the focused card, else the top card,
             // where it was in the view.

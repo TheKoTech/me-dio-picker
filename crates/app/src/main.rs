@@ -84,7 +84,7 @@ fn main() -> eframe::Result {
         options,
         Box::new(|cc| {
             Ok(Box::new(mdp::App::new(
-                cc,
+                &cc.egui_ctx,
                 gallery,
                 mdp_core::preview::default_cache_dir(),
                 config_path,

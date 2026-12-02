@@ -18,7 +18,7 @@ fn the_add_dialog_holds_still_on_odd_window_sizes() {
         .with_size([400.5, 300.5])
         .build_eframe(|cc| {
             mdp::App::new(
-                cc,
+                &cc.egui_ctx,
                 Some(library),
                 None,
                 None,

@@ -26,13 +26,14 @@ How the code is laid out and who owns what. Product behaviour: [spec/](spec/READ
 | Module | For |
 |---|---|
 | `main` | Command line → `--gallery` and `Launch`; errors that exit before a window (no gallery, folder missing, unknown name); window options. |
-| `app` | `App`: which view shows (`View`: gallery, editor, settings), the settings and their file, the gallery name, the search query, the cheat sheet, Ctrl+V routing, the running import, the status line. |
+| `app` | `App`: which view shows (`View`: gallery, editor, settings), the settings and their file, the gallery name, the search query, the cheat sheet, Ctrl+V routing, the running import, the status line. Answers requests (`handle`: launch, has, save, quit, with the `busy` rule) and survives a new window (`attach`). |
 | `gallery/` | `mod`: grid state, filtering, input. `card`: drawing one card. `layout`: columns, masonry, arrow-key moves (pure geometry, unit-tested). |
 | `header` | The two header rows above the grid: Folders, the gallery name input and Save, switcher, Settings; search, `?` with the search syntax cheat sheet, and Add. Only the switcher and Settings when the gallery's folder is missing. |
 | `galleries` | First-start screen, folder picker thread, the Name dialog for a new gallery, the switcher popup. |
 | `settings` | The settings view; edits the `Config` and tells `App` to save it. |
-| `editor` | The editor view; returns an `Outcome` each frame. |
+| `editor` | The editor view; returns an `Outcome` each frame. A request's `Proposal` (name, tags, folder) fills its inputs. |
 | `add` | The Add dialog and the background import job (`Running`). |
+| `service/` | The resident process (docs/spec/integrations.md). So far `Request`/`Reply`, the messages every source sends to `App::handle`. |
 | `anim` | Decoded frames as textures, and the clock that stops while the window is unfocused. |
 | `pixel` | Pixel widgets and helpers: button, input, row, modal, `confirm`, placeholder, text metrics. |
 | `theme` | Colours, font, type scale, zoom (the unit rule). |
@@ -45,6 +46,7 @@ How the code is laid out and who owns what. Product behaviour: [spec/](spec/READ
 - Switching galleries (`App::switch`) drops the `Gallery` and opens the next `Library` like at startup; `config.last` is the open gallery. A missing folder is never recreated (`Library::open` returns `NotFound`).
 - Items are identified by their index in `Library::items()`. Adding or deleting shifts the indices, so the gallery restarts its preview decoding.
 - Background work (the scan, imports, preview decoding) runs on threads that report through channels and `request_repaint`; the UI polls them each frame. Nothing blocks a frame except the short hashing noted in [TODO.md](TODO.md).
+- Each eframe window has its own `egui::Context`: `App::attach` re-applies the theme and restarts gallery and editor previews (old textures are gone) when a window reopens; everything typed lives in `App`, not in egui memory. A `Has` for the open gallery waits for its scan (`poll_scan(ctx, true)`).
 - Errors shown to the user are plain `String`s written for the user.
 
 ## Where planned features go

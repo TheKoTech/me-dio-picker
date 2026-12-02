@@ -43,6 +43,17 @@ enum Dialog {
     Delete,
 }
 
+/// What a request (an integration's save) proposes for the inputs; `None` keeps them. The
+/// editor still needs the user's Add or Update (spec: docs/spec/integrations.md#save).
+#[derive(Default)]
+pub struct Proposal {
+    pub name: Option<String>,
+    /// Replaces the tags; an empty list clears them.
+    pub tags: Option<Vec<String>>,
+    /// New items only: moving an existing item isn't supported yet.
+    pub folder: Option<String>,
+}
+
 /// What the editor works on.
 enum Target {
     /// Index of a library item.
@@ -139,7 +150,6 @@ impl Editor {
     ) -> Self {
         let tags = original.tags.join(", ");
         let url = original.url.clone().unwrap_or_default();
-        let ctx = ctx.clone();
         Self {
             target,
             note,
@@ -156,14 +166,27 @@ impl Editor {
             focus_dialog: false,
             error: None,
             focus_first_input: true,
-            media: Media {
-                previews: Previews::new(cache_dir, move || ctx.request_repaint()),
-                wanted: None,
-                anim: None,
-                failed: false,
-                clock: Clock::new(),
-            },
+            media: Media::new(ctx, cache_dir),
         }
+    }
+
+    /// Fill in what a request proposes; the inputs differ from the item, so leaving asks first.
+    pub fn propose(&mut self, proposal: Proposal) {
+        if let Some(name) = proposal.name {
+            self.name = name;
+        }
+        if let Some(tags) = proposal.tags {
+            self.tags = tags.join(", ");
+        }
+        if let (Some(folder), Target::New(_)) = (proposal.folder, &self.target) {
+            self.folder = folder;
+        }
+    }
+
+    /// The window was reopened with `ctx`: textures of the old one are gone, so decode again.
+    pub fn attach(&mut self, ctx: &egui::Context, cache_dir: Option<PathBuf>) {
+        self.media = Media::new(ctx, cache_dir);
+        self.focus_first_input = true;
     }
 
     /// Index of the edited library item; `None` for a new item.
@@ -570,6 +593,17 @@ impl Editor {
 }
 
 impl Media {
+    fn new(ctx: &egui::Context, cache_dir: Option<PathBuf>) -> Self {
+        let ctx = ctx.clone();
+        Self {
+            previews: Previews::new(cache_dir, move || ctx.request_repaint()),
+            wanted: None,
+            anim: None,
+            failed: false,
+            clock: Clock::new(),
+        }
+    }
+
     /// Draw the media in `area`, scaled to fit and keeping its shape. Smaller media grows by
     /// whole steps, so pixels stay sharp.
     fn show(&mut self, ui: &egui::Ui, item: &Item, area: Rect) {

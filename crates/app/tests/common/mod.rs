@@ -110,7 +110,14 @@ pub fn start_gallery(
     Harness::builder()
         .with_size([800.0, 600.0])
         .build_eframe(move |cc| {
-            mdp::App::new(cc, gallery, None, config, Box::new(clipboard), launch)
+            mdp::App::new(
+                &cc.egui_ctx,
+                gallery,
+                None,
+                config,
+                Box::new(clipboard),
+                launch,
+            )
         })
 }
 

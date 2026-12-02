@@ -1,24 +1,29 @@
 //! Top-level app state and views: the open gallery (docs/spec/gallery.md, galleries.md), the
 //! Add dialog, an item's editor (docs/spec/editor.md) and the settings (docs/spec/settings.md);
 //! the last two replace the gallery while open. Also routes Ctrl+V, which eframe leaves to the
-//! app (see `main.rs`).
+//! app (see `main.rs`), and answers requests ([`crate::service`]) and survives its window
+//! closing (spec: docs/spec/integrations.md).
 
 use crate::add::{Action, AddDialog, Job, Running};
-use crate::editor::{self, Editor};
+use crate::editor::{self, Editor, Proposal};
 use crate::galleries::{self, FormAction, NameForm, Picking, SwitcherAction};
 use crate::gallery::Gallery;
 use crate::header::{self, NameInput, Press};
+use crate::service::{Found, Reply, Request};
 use crate::settings::{self, Settings};
 use crate::{pixel, theme};
-use eframe::egui::{self, Event, Id, Key};
+use eframe::egui::{self, Event, Id, Key, ViewportCommand};
 use mdp_core::clipboard::{Clipboard, Content};
 use mdp_core::config::{self, Config, LibrarySettings};
 use mdp_core::import::Staged;
 use mdp_core::library::Library;
+use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
 /// What the app does on start (spec: docs/spec/cli.md).
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Launch {
     Gallery,
     /// `mdp --add <file>`
@@ -79,6 +84,10 @@ pub struct App {
     removing: Option<(PathBuf, bool)>,
     /// Item counts shown in the switcher.
     counts: galleries::Counts,
+    /// "Quit mdp?" is asked; the flag focuses Cancel once.
+    quitting: Option<bool>,
+    /// Quit was asked for or confirmed; the window closes.
+    quit: bool,
 }
 
 impl App {
@@ -86,14 +95,13 @@ impl App {
     /// gallery from the settings in `config_path` (`None`: defaults, not saved). `cache_dir`
     /// holds preview frames (`None` disables the cache); copy actions and pastes use `clipboard`.
     pub fn new(
-        cc: &eframe::CreationContext,
+        ctx: &egui::Context,
         gallery: Option<PathBuf>,
         cache_dir: Option<PathBuf>,
         config_path: Option<PathBuf>,
-        mut clipboard: Box<dyn Clipboard>,
+        clipboard: Box<dyn Clipboard>,
         launch: Launch,
     ) -> Self {
-        let ctx = &cc.egui_ctx;
         theme::apply(ctx);
         let (mut config, config_error) = match config_path.as_deref().map(config::load) {
             None => (Config::default(), None),
@@ -113,12 +121,6 @@ impl App {
             let name = config::load_library(path).ok().flatten().map(|s| s.name);
             config.add(path, &name.unwrap_or_else(|| config::folder_name(path)));
         }
-        let job = match launch {
-            Launch::Gallery => None,
-            Launch::Add(path) => Some(Job::File(path)),
-            Launch::Pick => Some(Job::Pick),
-            Launch::Clipboard => Some(Job::Clipboard(clipboard.read())),
-        };
         let mut app = Self {
             name: NameInput::new(""),
             query: String::new(),
@@ -138,10 +140,203 @@ impl App {
             name_form: None,
             removing: None,
             counts: galleries::Counts::default(),
+            quitting: None,
+            quit: false,
         };
         app.open(ctx, current);
-        app.import = job.map(|job| Running::start(ctx, job, app.config.allow_http));
+        if let Some(job) = app.job(launch) {
+            app.start_import(ctx, job);
+        }
         app
+    }
+
+    fn job(&mut self, launch: Launch) -> Option<Job> {
+        match launch {
+            Launch::Gallery => None,
+            Launch::Add(path) => Some(Job::File(path)),
+            Launch::Pick => Some(Job::Pick),
+            Launch::Clipboard => Some(Job::Clipboard(self.clipboard.read())),
+        }
+    }
+
+    /// The window was reopened with `ctx` (each eframe window has its own context): everything
+    /// typed stays; previews decode again.
+    pub fn attach(&mut self, ctx: &egui::Context) {
+        theme::apply(ctx);
+        if let Opening::Ready(gallery) = &mut self.library {
+            gallery.attach(ctx);
+        }
+        if let View::Editor(editor) = &mut self.view {
+            editor.attach(ctx, self.cache_dir.clone());
+        }
+        self.focus_search = true;
+        ctx.send_viewport_cmd(ViewportCommand::Focus);
+    }
+
+    /// Something holds unsaved input or work a request would interrupt: the editor, a dialog,
+    /// a running import or the folder picker (spec: docs/spec/cli.md, With mdp already running).
+    pub fn busy(&self) -> bool {
+        matches!(self.view, View::Editor(_))
+            || self.add_dialog.is_some()
+            || self.import.is_some()
+            || self.picking.is_some()
+            || self.name_form.is_some()
+            || self.removing.is_some()
+            || self.quitting.is_some()
+    }
+
+    /// Quit was asked for (and confirmed, if something was open).
+    pub fn wants_quit(&self) -> bool {
+        self.quit
+    }
+
+    /// Answer a request (spec: docs/spec/integrations.md, cli.md). Everything but `Has` brings
+    /// the window to the front.
+    pub fn handle(&mut self, ctx: &egui::Context, request: Request) -> Reply {
+        let reply = match request {
+            Request::Has { url, gallery } => return self.has(ctx, &url, gallery.as_deref()),
+            Request::Launch {
+                gallery, launch, ..
+            } => self.launch(ctx, gallery.as_deref(), launch),
+            Request::Save {
+                url,
+                media,
+                name,
+                tags,
+                folder,
+                gallery,
+            } => {
+                let proposal = Proposal { name, tags, folder };
+                self.save(ctx, url, media, proposal, gallery.as_deref())
+            }
+            Request::Quit if self.busy() => {
+                self.quitting = Some(true);
+                Reply::Opened
+            }
+            Request::Quit => {
+                self.quit = true;
+                ctx.send_viewport_cmd(ViewportCommand::Close);
+                return Reply::Ok;
+            }
+        };
+        if !matches!(reply, Reply::Error { .. }) {
+            ctx.send_viewport_cmd(ViewportCommand::Focus);
+            ctx.request_repaint();
+        }
+        reply
+    }
+
+    /// The gallery a request names (name or folder, as `--gallery`), else the open one.
+    fn requested(&self, arg: Option<&str>) -> Result<PathBuf, String> {
+        match arg {
+            Some(arg) => self.config.find(arg),
+            None => self.current().map(Path::to_owned).ok_or_else(no_gallery),
+        }
+    }
+
+    /// The gallery a request names, as [`Self::requested`], with its folder present.
+    fn requested_folder(&self, arg: Option<&str>) -> Result<PathBuf, String> {
+        let folder = self.requested(arg)?;
+        if !folder.is_dir() {
+            return Err(format!("Folder not found: {}", folder.display()));
+        }
+        Ok(folder)
+    }
+
+    /// As on a fresh start, but the open gallery's view stays unless it must change.
+    fn launch(&mut self, ctx: &egui::Context, gallery: Option<&str>, launch: Launch) -> Reply {
+        let importing = !matches!(launch, Launch::Gallery);
+        let folder = match (gallery, importing) {
+            (None, false) => Ok(None),
+            (_, false) => self.requested(gallery).map(Some),
+            (_, true) => self.requested_folder(gallery).map(Some),
+        };
+        let folder = match folder {
+            Ok(folder) => folder.filter(|f| Some(f.as_path()) != self.current()),
+            Err(message) => return Reply::Error { message },
+        };
+        if folder.is_none() && !importing {
+            return Reply::Opened;
+        }
+        if self.busy() {
+            return Reply::Busy;
+        }
+        if let Some(folder) = folder {
+            self.switch(ctx, folder);
+        }
+        if let Some(job) = self.job(launch) {
+            self.view = View::Gallery; // the import's editor opens from the gallery
+            self.help = None;
+            self.start_import(ctx, job);
+        }
+        Reply::Opened
+    }
+
+    fn has(&mut self, ctx: &egui::Context, url: &str, gallery: Option<&str>) -> Reply {
+        let folder = match self.requested_folder(gallery) {
+            Ok(folder) => folder,
+            Err(message) => return Reply::Error { message },
+        };
+        let name = self
+            .config
+            .gallery(&folder)
+            .map(|g| g.name.clone())
+            .unwrap_or_default();
+        if Some(folder.as_path()) == self.current() {
+            self.poll_scan(ctx, true);
+            if let Opening::Ready(open) = &self.library {
+                return found(open.library(), url, &name);
+            }
+        }
+        match Library::open(&folder) {
+            Ok(library) => found(&library, url, &name),
+            Err(e) => Reply::Error {
+                message: format!("Can't open the library: {e}"),
+            },
+        }
+    }
+
+    /// The editor for the item with `url`, else an import of it, with `proposal` filled in.
+    fn save(
+        &mut self,
+        ctx: &egui::Context,
+        url: String,
+        media: Option<String>,
+        proposal: Proposal,
+        gallery: Option<&str>,
+    ) -> Reply {
+        let folder = match self.requested_folder(gallery) {
+            Ok(folder) => folder,
+            Err(message) => return Reply::Error { message },
+        };
+        if self.busy() {
+            return Reply::Busy;
+        }
+        if Some(folder.as_path()) != self.current() {
+            self.switch(ctx, folder);
+        }
+        self.poll_scan(ctx, true);
+        let library = match &self.library {
+            Opening::Ready(gallery) => gallery.library(),
+            Opening::Failed(message) => {
+                let message = message.clone();
+                return Reply::Error { message };
+            }
+            _ => unreachable!("the folder exists and the scan has finished"),
+        };
+        self.help = None;
+        if let Some(&i) = library.find_by_url(&url).first() {
+            let mut editor = Editor::new(ctx, library, i, None, self.cache_dir.clone());
+            editor.propose(proposal);
+            self.view = View::Editor(Box::new(editor));
+        } else {
+            self.view = View::Gallery; // the import's editor opens from the gallery
+            self.start_import(ctx, Job::Download { media, url });
+            if let Some(running) = &mut self.import {
+                running.proposal = Some(proposal);
+            }
+        }
+        Reply::Opened
     }
 
     /// Start showing the gallery in `folder` (`None`: the first-start screen). Spec: switching
@@ -233,11 +428,17 @@ impl App {
         Ok(())
     }
 
-    fn poll_scan(&mut self, ctx: &egui::Context) {
+    /// Take the scan's result, if there is one; `wait` blocks until there is.
+    fn poll_scan(&mut self, ctx: &egui::Context, wait: bool) {
         let Opening::Scanning(dir, rx) = &self.library else {
             return;
         };
-        self.library = match rx.try_recv() {
+        let result = if wait {
+            rx.recv().map_err(|_| mpsc::TryRecvError::Disconnected)
+        } else {
+            rx.try_recv()
+        };
+        self.library = match result {
             Err(mpsc::TryRecvError::Empty) => return,
             Ok(Ok(library)) => {
                 // The name may have changed on another device (spec: it lives in the folder).
@@ -292,12 +493,16 @@ impl App {
         let Some(result) = running.poll() else {
             return;
         };
-        self.import = None;
+        let proposal = self.import.take().and_then(|running| running.proposal);
         match result {
             Ok(None) => {} // file picker cancelled
             Ok(Some(staged)) => {
                 self.add_dialog = None;
-                self.view = View::Editor(Box::new(self.editor_for(ctx, gallery.library(), staged)));
+                let mut editor = self.editor_for(ctx, gallery.library(), staged);
+                if let Some(proposal) = proposal {
+                    editor.propose(proposal);
+                }
+                self.view = View::Editor(Box::new(editor));
             }
             Err(e) => match &mut self.add_dialog {
                 Some(dialog) => dialog.error = Some(e),
@@ -595,13 +800,63 @@ impl App {
             Some(_) => self.removing = None,
         }
     }
+
+    /// Spec: `mdp --quit` while unsaved input is open asks first, with Cancel focused. Drawn
+    /// instead of the view, so the view's keys stay out; its state is kept for Cancel.
+    fn show_quit(&mut self, ctx: &egui::Context, root: &mut egui::Ui, id: Id) {
+        let Some(focus) = &mut self.quitting else {
+            return;
+        };
+        egui::CentralPanel::default()
+            .frame(egui::Frame::NONE.fill(theme::BG))
+            .show(root, |_| {});
+        let text = "Quit mdp? The open editor's changes are lost.";
+        match pixel::confirm(ctx, id, text, &["Quit", "Cancel"], std::mem::take(focus)) {
+            None => {}
+            Some("Quit") => {
+                self.quitting = None;
+                self.quit = true;
+                ctx.send_viewport_cmd(ViewportCommand::Close);
+            }
+            Some(_) => self.quitting = None,
+        }
+    }
+}
+
+fn no_gallery() -> String {
+    "No gallery available".into()
+}
+
+/// The `Has` reply for the items in `library` (gallery `gallery`) whose link is `url`.
+fn found(library: &Library, url: &str, gallery: &str) -> Reply {
+    let items: Vec<Found> = library
+        .find_by_url(url)
+        .into_iter()
+        .map(|i| {
+            let item = &library.items()[i];
+            Found {
+                name: item.name.clone(),
+                folder: item.folder.to_string_lossy().into_owned(),
+                tags: item.tags.clone(),
+                gallery: gallery.to_owned(),
+            }
+        })
+        .collect();
+    if items.is_empty() {
+        Reply::NotFound
+    } else {
+        Reply::Found { items }
+    }
 }
 
 impl eframe::App for App {
     fn ui(&mut self, root: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = root.ctx().clone();
         let search_id = root.scope_id().with("search");
-        self.poll_scan(&ctx);
+        if self.quitting.is_some() {
+            return self.show_quit(&ctx, root, search_id.with("quit"));
+        }
+        self.poll_scan(&ctx, false);
         self.poll_pick(&ctx);
         self.clipboard_keys(&ctx, search_id);
         self.poll_import(&ctx);

@@ -8,6 +8,7 @@ mod galleries;
 mod gallery;
 mod header;
 mod pixel;
+pub mod service;
 mod settings;
 pub mod theme;
 

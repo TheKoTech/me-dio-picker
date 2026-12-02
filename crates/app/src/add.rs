@@ -1,6 +1,7 @@
 //! Adding media: the Add dialog and the background jobs that get a file, clipboard content or a
 //! download ready for the editor. Spec: docs/spec/editor.md#add-dialog.
 
+use crate::editor::Proposal;
 use crate::{pixel, theme};
 use eframe::egui::{self, Id};
 use mdp_core::clipboard::Content;
@@ -15,7 +16,11 @@ pub enum Job {
     /// Ask with the system file picker first.
     Pick,
     Clipboard(Content),
-    Url(String),
+    /// Download `media`, else what the `url` page shows; the item keeps `url` as its link.
+    Download {
+        media: Option<String>,
+        url: String,
+    },
 }
 
 /// An import on a background thread. `Ok(None)`: the file picker was cancelled.
@@ -23,6 +28,8 @@ pub struct Running {
     rx: mpsc::Receiver<Result<Option<Staged>, String>>,
     cancel: Arc<AtomicBool>,
     pub downloading: bool,
+    /// What a request proposes for the editor this import opens.
+    pub proposal: Option<Proposal>,
 }
 
 impl Running {
@@ -30,7 +37,7 @@ impl Running {
     pub fn start(ctx: &egui::Context, job: Job, allow_http: bool) -> Self {
         let (tx, rx) = mpsc::channel();
         let cancel = import::cancel_flag();
-        let downloading = matches!(job, Job::Url(_));
+        let downloading = matches!(job, Job::Download { .. });
         let (flag, ctx) = (cancel.clone(), ctx.clone());
         std::thread::spawn(move || {
             let result = match job {
@@ -39,7 +46,13 @@ impl Running {
                 Job::Clipboard(content) => {
                     import::from_clipboard(content, allow_http, &flag).map(Some)
                 }
-                Job::Url(url) => import::download(&url, allow_http, &flag).map(Some),
+                Job::Download { media: None, url } => {
+                    import::download(&url, allow_http, &flag).map(Some)
+                }
+                Job::Download {
+                    media: Some(media),
+                    url,
+                } => import::download_as(&media, &url, allow_http, &flag).map(Some),
             };
             let _ = tx.send(result);
             ctx.request_repaint();
@@ -48,6 +61,7 @@ impl Running {
             rx,
             cancel,
             downloading,
+            proposal: None,
         }
     }
 
@@ -139,7 +153,8 @@ impl AddDialog {
                 let enter = input.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                 let ready = !busy && !self.url.trim().is_empty();
                 if (pixel::button(ui, "Download", ready).clicked() || enter) && ready {
-                    action = Some(Action::Start(Job::Url(self.url.trim().to_owned())));
+                    let url = self.url.trim().to_owned();
+                    action = Some(Action::Start(Job::Download { media: None, url }));
                 }
             });
             if let Some(running) = running {
