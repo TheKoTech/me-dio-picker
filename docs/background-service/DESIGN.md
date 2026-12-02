@@ -5,7 +5,7 @@
 Level: executing
 Checkpoints: facts (user waived concept and file plan on 2026-12-02: "carry on unless blockers or a change of plans")
 Approved: facts 2026-12-02
-Next action: work item 7.
+Next action: none until the user's manual checks of items 4-7; item 8 waits for folder moves (feat-026).
 
 ## Decisions
 
@@ -28,6 +28,7 @@ Next action: work item 7.
 - 2026-12-02: "save" answers at once (`opened`, `busy`, `error`); the integration learns the outcome through the next "has". Rejected: holding the request until the editor closes (more moving parts, not needed).
 - 2026-12-02: Settings → Integrations: "Browser integration" switch (off by default) installs/removes the systemd user units and the `mdp://` `.desktop` handler; shows the address and key (Copy, New key).
 - 2026-12-02: userscripts in `integrations/<site>/`, shared code (button styles, web components) in `integrations/shared/`. Browser target: releases from 2024 on.
+- 2026-12-02 (item 7): Tenor's img `alt` is a generated caption ("a close up of a white cat 's face…"), not the title, so the userscript's name comes from the item page's `h1` ("Cat Blink GIF" → "Cat Blink"), read with one same-origin fetch of the permalink at click time; the same fetch gives the original file (`itemprop=contentUrl`, the `…AAAC/….gif` that `og:image` names). The button also covers the GIF on its own item page. Rejected: the alt caption (not a name), the slug (title and tags run together), the page's `#store-cache` JSON (`h1_title`; misses results added by infinite scroll), rewriting the grid image's variant letter (unverified, Tenor-internal).
 
 ## Facts
 
@@ -123,7 +124,7 @@ Parts:
 9. **Clipboard ownership** (`mdp_core::clipboard`): `System::copy_file` serves on a thread with `wait()`; an `Arc<AtomicU64>` generation and an "owned" flag let the trait answer `owns_clipboard()`. The fake returns false.
 10. **Generic page reader** (`mdp_core::import`): a page link (http(s), no media extension) → `og:image` if it ends in `.gif`, else `og:video`, else `og:image`; the name is the full `og:title`. `download_as(media, url)` downloads `media` and stores `url`.
 11. **Settings → Integrations** (`settings`): switch, address, key (Copy, New key), Quit mdp. The config gains `integration: bool` and `integration_key: String` (32 random bytes from `/dev/urandom`, hex; created when first switched on).
-12. **Tenor userscript** (`integrations/tenor/tenor.user.js`): delegated `mouseover` on `a[href*="/view/"]` results; button in a shadow root; `has` on hover (debounced, cached per permalink, cache cleared after a click); click → `save` with the permalink and a name from the image's alt text (trimmed at " GIF"). Address and key via `GM_getValue`, set through `GM_registerMenuCommand` prompts. No `integrations/shared/` yet: with one integration nothing is shared (move code there when the second one arrives).
+12. **Tenor userscript** (`integrations/tenor/tenor.user.js`): delegated `mouseover` on `a[href*="/view/"]` results and the item page's own GIF; button in a shadow root; `has` on hover (debounced, cached per permalink, cache cleared after a click); click → `save` with the permalink and the name and original file read from the item page (`h1` trimmed at " GIF"/" Sticker", `itemprop=contentUrl`; see Decisions, item 7). Address and key via `GM_getValue`, set through `GM_registerMenuCommand` prompts. No `integrations/shared/` yet: with one integration nothing is shared (move code there when the second one arrives).
 
 Requirement map: single instance → 2, 3, 4; window state survives → 1, 4 (`attach`); busy → 4; background service and on-demand start → 1, 7; idle exit → 8, 9; quit → 8, 11; endpoint has/save and replies → 3, 4, 5; tags/folder semantics → 4; links → 6, 7; Integrations section → 11, 7; vendor-neutral import → 10; Tenor button → 12.
 
@@ -304,13 +305,17 @@ Log:
 - Checks: `cargo fmt --all --check` ok; `cargo clippy --workspace --all-targets -- -D warnings` ok; `cargo test --workspace` ok (18 test binaries, 0 failures).
 - Manual check for the user (not run by the agent): Settings → Integrations → switch Browser integration on (no error shown; `systemctl --user is-enabled mdp.socket` prints `enabled`; `xdg-mime query default x-scheme-handler/mdp` prints `mdp-link.desktop`). Quit mdp (`pgrep -x mdp` prints nothing; `systemctl --user is-active mdp.socket` prints `active`). `curl -s -X POST http://127.0.0.1:47281/v1/has -H "Authorization: Bearer <key>" -d '{"url":"x"}'` prints `{"result":"not_found"}` and `pgrep -x mdp` now finds mdp, with no window. Run `mdp`: the window opens in that process. Close it, `xdg-open 'mdp://open'`: the window opens again; `xdg-open 'mdp://save?url=<a saved item's link>&name=test'` opens its editor named "test". Switch off: `systemctl --user is-enabled mdp.socket` fails, `~/.config/systemd/user/mdp.*` and `~/.local/share/applications/mdp-link.desktop` are gone, `curl` can't connect after Quit. `ls -l ~/.config/mdp/config.json` shows `-rw-------`.
 
-#### 7. Tenor userscript (todo) — feat-034
+#### 7. Tenor userscript (done) — feat-034
 
 Goal: Concept 12.
 Files: `integrations/tenor/tenor.user.js`, `integrations/README.md`.
 Steps: before writing selectors, fetch a Tenor search page and check the result markup (permalink anchors, image alt text); Violentmonkey grants `GM_xmlhttpRequest`, `GM_getValue`, `GM_setValue`, `GM_registerMenuCommand`; `@connect 127.0.0.1`. Render: In library / Save… / Opened in mdp / mdp busy / mdp not reachable / error text.
 Checks: `node --check` on the file. The browser walkthrough is the user's (install, hover, click); record it as not run by the agent.
 Log:
+- 2026-12-02: `integrations/tenor/tenor.user.js` (Violentmonkey; `@match https://tenor.com/*`; grants `GM_xmlhttpRequest`, `GM_getValue`, `GM_setValue`, `GM_registerMenuCommand`; `@connect 127.0.0.1` and `localhost`). One delegated `mouseover`; after 150 ms of hover the item gets a button (shadow root, top-left, shown by a `:hover > .mdp-host` rule) and `has` is asked once per permalink (errors aren't cached, so starting mdp is noticed on the next hover). Click: same-origin fetch of the permalink → `h1` name and `itemprop=contentUrl` (else `og:image`); on failure the save carries the link alone and mdp reads the page. The save's result stays 3 s, then the next hover asks `has` again. Labels: In library / Save… / Opened in mdp / mdp busy / mdp not reachable / "mdp refused the key: set it in the script menu" / mdp's error message. Menu: Set mdp key, Set mdp address (default `http://127.0.0.1:47281`). Mouse and pointer events on the button stop there, so Tenor's own click (open the result) doesn't fire. `integrations/README.md`: install and use.
+- Markup verified 2026-12-02 against the user's saved item page (`docs/sample-tenor-page-for-integration-script.html`, gitignored, not copied) and fresh fetches of `https://tenor.com/search/cat-gifs`, the same item page and a sticker page (`curl` on the agent's server, kept outside the repository). Search: 50 `figure.UniversalGifListItem` results, 49 with an `a[href="/view/…"]` (relative) around an `img` (`div.Gif`/`div.Meme` > `picture` > `img`, or `div.Sticker` > `img`); the 50th is a GIF-maker card (`/gif-maker`, skipped). Item page: related GIFs use absolute `https://tenor.com/view/…` links in the same figures; the main GIF is `#single-gif-container .Gif img`, permalink in `.single-view-container meta[itemprop="url"]`, `h1` "Cat Blink GIF", `itemprop=contentUrl` = `og:image` = `media1.tenor.com/m/…AAAC/cat-blink.gif`. Sticker page: `h1` "Cat Cry Sticker", contentUrl a `.gif`. In both page kinds `img alt` is a caption (see Decisions). Not verified: markup after client-side navigation (the script re-reads the permalink on every hover) and non-English locale paths (`/xx/view/…` links are matched; their permalink differs from the English one, so `has` only finds items saved from the same form).
+- Checks: `node --check integrations/tenor/tenor.user.js` ok (node 24.19.0, workstation). Cargo checks not run: no Rust changed. The browser walkthrough was not run by the agent (it never uses the user's browser).
+- Manual check for the user (not run by the agent): with Browser integration on, install the script and set the key (integrations/README.md). On `https://tenor.com/search/cat-gifs`, hover a GIF: after a moment "Save…" appears top-left; hover a sticker: same. Click it: the button says "Opened in mdp" and mdp's editor shows that GIF named after its Tenor title (e.g. "Cat Cat Dance"), no tags, Tenor link as URL; the Tenor page doesn't navigate. Press Add, hover the GIF again after 3 s: "In library". Open a GIF's own page: hovering the big GIF shows the button too. With the editor still open, click another GIF's button: "mdp busy". Set a wrong key (script menu): "mdp refused the key…". Quit mdp and switch the integration off: "mdp not reachable".
 
 #### 8. Move an existing item to a supplied folder (later, not now)
 

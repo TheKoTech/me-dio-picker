@@ -334,8 +334,8 @@
       "dependencies": [
         "feat-033"
       ],
-      "status": "todo",
-      "evidence": ""
+      "status": "testing",
+      "evidence": "2026-12-02: node --check integrations/tenor/tenor.user.js ok (node 24.19.0). Selectors checked against the user's saved item page and fresh fetches of tenor.com/search/cat-gifs, an item page and a sticker page (DESIGN.md item 7 Log). Cargo checks not run: no Rust changed. Browser walkthrough not run by the agent: waits for the user's manual check (DESIGN.md item 7 Log)."
     }
   ]
 }

@@ -14,6 +14,7 @@ Per-feature detail and evidence: [feature_list.json](feature_list.json). Why eac
 - 2026-12-02: feat-031 in testing: one mdp per user (control socket + lock in `$XDG_RUNTIME_DIR/mdp`); the process stays after the window closes and reopens it in the same state; exits after 15 idle minutes; `--quit`; copies outlive the window (DESIGN.md work item 4). fmt, clippy, test pass. Waits for the user's manual check (DESIGN.md item 4 Log).
 - 2026-12-02: feat-032 in testing: local endpoint (`POST /v1/has`, `/v1/save` on `127.0.0.1:47281`, key and Host checks) while Settings → Integrations → Browser integration is on; key with Copy and New key; Quit mdp button (DESIGN.md work item 5). fmt, clippy, test pass. Waits for the user's manual check (DESIGN.md item 5 Log).
 - 2026-12-02: feat-033 in testing: the Browser integration switch installs/removes the systemd user socket and service (on-demand start) and the `mdp://` link handler; `mdp --link`; an mdp started by systemd uses the passed sockets; `config.json` is now 0600 (DESIGN.md work item 6). fmt, clippy, test pass. Waits for the user's manual check (DESIGN.md item 6 Log).
+- 2026-12-02: feat-034 in testing: Tenor userscript `integrations/tenor/tenor.user.js` (hover button: In library / Save…; click opens mdp's editor with the Tenor title as name) and `integrations/README.md` (DESIGN.md work item 7). `node --check` passes. Waits for the user's browser walkthrough (DESIGN.md item 7 Log).
 - Known limits: rotated phone videos play sideways; no URLs on items until imported or edited; the old `~/Pictures/Me Dio Gallery` must be added once by hand (user's choice).
 - Workstation: Arch Linux, Hyprland (Wayland), 16 cores, Radeon RX 9070, 240 Hz; Rust 1.97.1; ffmpeg 9.1 and ImageMagick installed.
 
@@ -21,7 +22,7 @@ Per-feature detail and evidence: [feature_list.json](feature_list.json). Why eac
 
 Open work, in the order the user raised it:
 
-1. **Single instance, background service and browser integrations** (feat-029 to feat-034): design approved 2026-12-02, spec in [spec/integrations.md](spec/integrations.md). Next: work item 7 (feat-034, Tenor userscript) in [background-service/DESIGN.md](background-service/DESIGN.md); one work item per session, in order.
+1. **Single instance, background service and browser integrations** (feat-029 to feat-034): design approved 2026-12-02, spec in [spec/integrations.md](spec/integrations.md). All work items done (item 8 waits for feat-026). Next: the user's manual checks for feat-031 to feat-034 (Logs of items 4-7 in [background-service/DESIGN.md](background-service/DESIGN.md)); fix what they report.
 2. **Media card UI update** (user request 2026-12-01): see [TODO.md](TODO.md); grill the user before building.
 3. **feat-026 Folders UI**: starts with grilling the user ([spec/future.md](spec/future.md), Folders UI).
 

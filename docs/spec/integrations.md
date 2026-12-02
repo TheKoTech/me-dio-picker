@@ -75,6 +75,7 @@ Settings → Integrations ([settings.md](settings.md#integrations)). Off by defa
 
 The first integration, in `integrations/tenor/` (Violentmonkey; browsers released from 2024 on).
 
-- Hovering a search result shows a button: it asks `has` with the result's permalink and shows **In library** or **Save…**.
-- A click sends `save` with the permalink, the original's direct link when known, and a clean name, then shows the result: Opened in mdp, mdp busy, mdp not reachable, or the error text.
+- Hovering a result (search results, related GIFs) or the GIF on its own page shows a button: it asks `has` with the GIF's permalink and shows **In library** or **Save…**.
+- A click sends `save` with the permalink, the original's direct link, and the GIF's Tenor title as the name (without the trailing "GIF"/"Sticker"), then shows the result: Opened in mdp, mdp busy, mdp not reachable, or the error text.
+- Install and use: [integrations/README.md](../../integrations/README.md).
 - It never sends tags (Tenor's tags are unmoderated). The endpoint address and key are set in the script's settings.

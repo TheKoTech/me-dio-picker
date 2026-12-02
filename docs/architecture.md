@@ -38,6 +38,10 @@ How the code is laid out and who owns what. Product behaviour: [spec/](spec/READ
 | `pixel` | Pixel widgets and helpers: button, input, row, modal, `confirm`, placeholder, text metrics. |
 | `theme` | Colours, font, type scale, zoom (the unit rule). |
 
+## Integrations
+
+`integrations/<site>/`: browser userscripts, the only place that knows sites ([integrations/README.md](../integrations/README.md)). `tenor/tenor.user.js`: the Tenor hover button. They talk to `service/http.rs` only.
+
 ## Ownership and data flow
 
 - `App` owns the library state (`Opening`: no gallery yet, folder missing, scanning, ready with a `Gallery`, or failed), the query, the `Config`, the view (gallery, editor or settings) and the Add dialog. The gallery gets the minimum column width each frame and relayouts when it changes.
