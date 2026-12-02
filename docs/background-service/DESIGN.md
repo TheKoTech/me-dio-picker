@@ -1,0 +1,289 @@
+# Background service, single instance and links: Design
+
+## Status
+
+Level: executing
+Checkpoints: facts (user waived concept and file plan on 2026-12-02: "carry on unless blockers or a change of plans")
+Approved: facts 2026-12-02
+Next action: work item 2.
+
+## Decisions
+
+- 2026-12-02: one design covers single instance, the background service and `mdp://` links, because all three need the same owner process. Supersedes the earlier browser-import handoff notes, folded into Facts and deleted in work item 1.
+- 2026-12-02 (round 1, user): scope and order: single instance → resident service → `mdp://` links + local endpoint → minimal Tenor userscript; other sites later.
+- 2026-12-02: mdp keeps running after the window closes; `mdp` reopens the window in the same state. Started on demand (systemd socket activation on Arch). Shuts down after a period of inactivity (user: "15 minutes or 1h"; details in round 2).
+- 2026-12-02: no tray icon; stop with `mdp --quit` and a Settings button.
+- 2026-12-02: `mdp://` links only open the GUI (gallery, pre-filled editor); nothing writes without the user confirming in the editor. **Headless save is dropped for now** (user wants to design it safely later; extension point).
+- 2026-12-02: endpoint key shown in a new Settings **Integrations** section with Copy.
+- 2026-12-02: supplied tags replace the item's tags; an empty list clears them; omitted keeps them. The Tenor script never sends tags (Tenor tags are unmoderated); the argument exists for sites with curated tags.
+- 2026-12-02: a folder supplied for an existing item is ignored today; moving it is a later work item.
+- 2026-12-02: a second launch focuses the window; plain/same-gallery keeps the view; a request that would interrupt an editor, dialog or import prints "mdp is busy: finish the open editor first" and exits with an error.
+- 2026-12-02 (rounds 2-4, user): mdp stays vendor-neutral (now a rule in AGENTS.md); only integrations know sites. If a site changes, only its integration needs a fix.
+- 2026-12-02: "has" matches by link only (exact `url`), returns all matching items (name, folder, tags, gallery); the integration decides what to show. No content/hash lookup now (would go in the same place later). Rejected: hashing the page's copy (variants differ across sites, renders, DPI); cache-only fetch (`only-if-cached` is same-origin only, media hosts are cross-origin); JS-side hashing (extra site download per hover); Tenor media ids (vendor-specific). "Similar images" (perceptual matching) goes to spec/future.md.
+- 2026-12-02: "save" carries `url`, optional `media` (direct file link), `name`, `tags`, `folder`, `gallery`. Known link: open that item's editor with the proposed changes, no download. Otherwise download through the existing Add path (with its duplicate check) and open the editor. The integration never uploads bytes.
+- 2026-12-02: the Tenor-specific page reader in `import.rs` becomes a generic one: any page link uses `og:video`/`og:image` and `og:title`.
+- 2026-12-02: idle shutdown fixed at 15 minutes after the window closes and the last request; not while unsaved input is open or mdp owns the clipboard.
+- 2026-12-02: two links: `mdp://open?gallery=…`, `mdp://save?url=…&media=…&name=…&folder=…&gallery=…` (same as the endpoint's save, no reply).
+- 2026-12-02: endpoint requests return a machine-readable result; the integration decides what to render.
+- 2026-12-02: "save" answers at once (`opened`, `busy`, `error`); the integration learns the outcome through the next "has". Rejected: holding the request until the editor closes (more moving parts, not needed).
+- 2026-12-02: Settings → Integrations: "Browser integration" switch (off by default) installs/removes the systemd user units and the `mdp://` `.desktop` handler; shows the address and key (Copy, New key).
+- 2026-12-02: userscripts in `integrations/<site>/`, shared code (button styles, web components) in `integrations/shared/`. Browser target: releases from 2024 on.
+
+## Facts
+
+Sources: `crates/app/src/main.rs`, `crates/app/src/app.rs` (`Launch`, `App::new`, `open`, `save_config`), `crates/core/src/import.rs` (`Staged`, `download`, Tenor, `find_duplicate`), `crates/core/src/index.rs`, `crates/core/src/config.rs`, `crates/core/src/edit.rs`, [spec/cli.md](../spec/cli.md), [spec/future.md](../spec/future.md) (`--single`), [TODO.md](../TODO.md), [DECISIONS.md](../DECISIONS.md) (clipboard, import), the earlier browser-import handoff notes; Tenor pages fetched 2026-12-02.
+
+### Current behaviour
+
+- Every `mdp` launch is a separate process with its own window (`main.rs` → `eframe::run_native`). CLI: `--gallery`, `--add [FILE]`, `--import-from-clipboard`; errors print and exit before a window.
+- Two windows overwrite each other: `App::save_config` writes the whole `Config` on each change (`app.rs`), and `Library` saves its whole index (`index::save`) from its in-memory copy.
+- Clipboard data (copy file) is served by a thread of the process and disappears when `mdp` exits (DECISIONS, "copy file"). Spec [future.md](../spec/future.md) `--single` mode needs it to survive.
+- spec/cli.md says "There is no background process"; this design changes that line.
+- Duplicate check: byte length, then BLAKE3 of same-length files (`Library::find_duplicate`). The index stores hash only for items with tags or a URL, so untagged files have no stored hash.
+- Import resolves a Tenor permalink (`/view/…`) by fetching the page, then the GIF; keeps the permalink as the item URL; no Tenor tags.
+
+### Tenor, as fetched 2026-12-02 (markdown conversion; meta tags not visible)
+
+- Search results: each result is an `<img>` inside a link to its `/view/…-<numeric id>` permalink. The image is a small variant: `media.tenor.com/<base>M/<slug>.gif` (or `.webp`).
+- Item page: main GIF `media1.tenor.com/m/<base>d/<slug>.gif` (498×476, 2124 KB in the sample); share link uses `<base>C`. The base id is the same across variants, only the last letter differs.
+- So the grid's bytes are not the original's bytes: hashing what the page already shows does not match a saved original. Getting the original's bytes means one download per item (whether the variant letter can be rewritten without fetching the page is unverified).
+- The permalink is on every result, so a lookup by URL works for items saved with their permalink.
+
+### Behaviour spec
+
+**Single instance**
+- At most one mdp process per user. Any `mdp` launch first hands its command to the running one and exits; if none runs, it becomes the owner. Two simultaneous cold starts end with one owner.
+- `mdp` / `mdp --gallery <same gallery>`: show and focus the window, keeping search, scroll and any open editor or dialog exactly as left.
+- `mdp --gallery <other>`: focus and switch galleries (switching resets the view, as today).
+- `mdp --add [FILE]` / `--import-from-clipboard`: focus and open the editor (or the picker) as today.
+- If the command would interrupt an editor, dialog or running import, the window is focused, nothing changes, and the command prints "mdp is busy: finish the open editor first" and exits with an error. Errors that exist today (unknown gallery, folder missing, no gallery) still print and exit.
+- Focus is best effort (Wayland may only mark the window urgent).
+
+**Background service**
+- Closing the window does not end mdp; the next `mdp` (or `mdp://open`, or an endpoint save) shows the window again in the state it was closed in.
+- With the browser integration on, mdp starts on demand when the endpoint is first contacted, with no window.
+- mdp exits on its own 15 minutes after the window is closed and the last request arrived, but never while an editor or dialog holds unsaved input or while mdp still owns the clipboard (a copied file stays pasteable until something else is copied).
+- `mdp --quit` and a "Quit mdp" button in Settings end it now. Quitting while unsaved input is open asks first in the window (exact wording at the concept level).
+- spec/cli.md "There is no background process" is replaced.
+
+**Local endpoint (for integrations)**
+- Listens on the loopback interface only. Every request carries the key from Settings → Integrations; without it: refused. Each request gets a machine-readable result; the integration decides what to render.
+- `has {url, gallery?}`: the items in that gallery whose saved link equals `url` (each: name, folder, tags, gallery). Never opens or changes the window. Results: `found` (list, possibly several), `not_found`, `error` (message: unknown gallery, folder missing, …).
+- `save {url, media?, name?, tags?, folder?, gallery?}`: shows the window. A known link opens that item's editor with the proposed name/tags filled in (folder ignored, see later). Otherwise mdp downloads `media`, or reads the `url` page, through the existing Add path (with its duplicate check) and opens the editor; the stored link is `url`. Results, immediately: `opened`, `busy` (window focused, work kept), `error`. Whether the user then pressed Add is learned by the next `has`.
+- Tags: supplied tags replace the item's; an empty list clears; omitted keeps.
+- Gallery: name or folder, as `--gallery`; default the open gallery, else the last opened. A save for another gallery switches to it first (busy rules apply).
+
+**`mdp://` links** (no reply to the caller)
+- `mdp://open?gallery=…`: as `mdp --gallery …`.
+- `mdp://save?url=…&media=…&name=…&folder=…&gallery=…`: as the endpoint's save. Links never write without the editor.
+
+**Settings → Integrations** (new section)
+- "Browser integration" switch, off by default: on installs the systemd user socket/service and the `mdp://` desktop handler and enables them; off removes them.
+- The endpoint address, and the key with Copy and New key (a new key makes the old one invalid).
+
+**Generic page reader** (replaces the Tenor-specific code)
+- A pasted web page link (no media extension) is read for `og:video`/`og:image` (the GIF preferred, as today for Tenor) and `og:title`; no site names in mdp. The name becomes the full `og:title` unless an integration supplies one.
+
+**Tenor userscript** (`integrations/tenor/`, shared code in `integrations/shared/`, browsers from 2024 on)
+- Hover button on each result: asks `has` with the item's permalink; shows "In library" or "Save…". Click sends `save` with the permalink, the original's direct link when known, and a clean name; renders the result (opened / busy / error / mdp not reachable). Never sends tags. Address and key in the script's settings.
+
+### Now and later
+
+Now: everything in the behaviour spec, on Linux (systemd, freedesktop `.desktop`).
+Extension points:
+- Headless save (write without the editor): user wants a safe design first. Plugs into the endpoint as another operation.
+- Lookup by content hash in `has`: same place as the link match.
+- Moving an existing item to the supplied folder (needs folder moves, feat-026 territory): work item for later.
+- "Similar images" (perceptual matching): spec/future.md.
+- Other sites' integrations; Windows/macOS activation and link handlers; Android.
+- `--single` mode with auto-paste (spec/future.md) reuses the resident process for the clipboard.
+
+### Open questions
+
+None for this level. Technical choices (single-instance mechanism, transport, port, key storage, how eframe reopens a window) are the agent's, at the concept level.
+
+## Concept
+
+Verified technical facts (2026-12-02, workstation):
+- eframe 0.37 keeps a thread-local winit event loop "so we can support closing and opening an eframe window multiple times" (`native/run.rs`, `with_event_loop`); `run_and_return` is on by default. So one process can call `eframe::run_native` again after the window closed.
+- Each `run_native` creates a new `egui::Context`; textures from the previous window are invalid in the next one.
+- The systemd user manager has `WAYLAND_DISPLAY`, `DISPLAY` and `XDG_CURRENT_DESKTOP=Hyprland`, so a systemd-started mdp can open a window. systemd 262; `xdg-mime` and `update-desktop-database` are installed; `XDG_RUNTIME_DIR=/run/user/1000`.
+- arboard 3.7 on Linux has `SetExtLinux::wait()`: the copy call blocks, serving the data, until another app takes the clipboard. That gives "mdp still owns the clipboard" without polling.
+
+Parts:
+
+1. **Owner process** (`service`): exactly one per user. Holds the `App` for its whole life, plus the listeners. Main loop: while the window is open, eframe runs and the App handles requests each frame; when the window closes, `run_native` returns and the loop waits for requests on a channel, with the idle timeout. A request that needs the window calls `run_native` again with the same `App`. Exits on quit or idle.
+2. **Single-instance control** (`service::control`): a Unix socket `$XDG_RUNTIME_DIR/mdp/control.sock` plus a lock file `…/mdp/lock` (flock, held by the owner for its life). Launch: try to connect; if that fails, take the lock (then remove a stale socket and bind: you are the owner); if the lock is held, another start is binding, so retry connecting for up to 2 s. One JSON line per request and per reply. The client resolves relative paths and forwards its `XDG_ACTIVATION_TOKEN` for focus. No `XDG_RUNTIME_DIR`: run standalone as today.
+3. **Requests** (`service::Request`/`Reply`): one enum for every source: `Launch {gallery, launch, token}` (CLI and `mdp://open`), `Has {url, gallery}`, `Save {url, media, name, tags, folder, gallery}` (endpoint and `mdp://save`), `Quit`. Replies: `Opened`, `Busy`, `Found(items)`, `NotFound`, `Error(msg)`, `Ok`. Listener threads send `(Request, reply sender)` to the main channel and wake the window (`ctx.request_repaint`, through a shared `Mutex<Option<egui::Context>>`).
+4. **App as a request handler** (`app`): `App::handle(ctx, Request) -> Reply` with the busy rule (`App::busy()`: editor, Add dialog, running import, folder picker, name form, remove confirmation). `Has` never touches the view: the open gallery answers from memory (waiting for a running scan); another gallery is opened with `Library::open` for the query only. `Save` reuses the Add path: known link (`Library::find_by_url`) → `Editor::new` for that item with a `Proposal` (name, tags) applied; else `Job::Download {media or url, url}` → the existing duplicate check → editor, with the proposal (name, tags, folder) applied. `App::attach(ctx)` is called for each new window: re-applies the theme, drops textures from the old window (gallery previews restart as on `items_shifted`; the editor reloads its preview) and focuses.
+5. **HTTP endpoint** (`service::http`): `tiny_http` on `127.0.0.1:47281`, only while the browser integration is on. `POST /v1/has`, `POST /v1/save`, JSON in and out. Every request needs `Authorization: Bearer <key>` and a `Host` of `127.0.0.1:47281` or `localhost:47281` (blocks DNS rebinding). No CORS headers, so page scripts can't read replies and can't send the key without a preflight that fails. The userscript uses `GM_xmlhttpRequest`, which isn't bound by CORS.
+6. **Links** (`service::link`): `mdp --link <uri>` parses `mdp://open` / `mdp://save` into a `Request` and sends it like any launch. Registered by a `.desktop` file (`NoDisplay=true`, `MimeType=x-scheme-handler/mdp;`, `Exec=<exe> --link %u`) and `xdg-mime default`.
+7. **Activation** (`service::systemd`): with the integration on, `mdp.socket` (`ListenStream=%t/mdp/control.sock` and `ListenStream=127.0.0.1:47281`) and `mdp.service` (`ExecStart=<exe> --service`) in `~/.config/systemd/user`. Owners take the listeners from systemd (`LISTEN_PID`/`LISTEN_FDS`, fds 3 and 4, named by `FileDescriptorName=`) when present, else bind them. Switching on: write the units and the desktop file, `daemon-reload`, `enable mdp.socket` (not `--now`: the running owner already holds the paths); the running owner also starts its own HTTP listener at once. When a self-started owner exits while the integration is on, it runs `systemctl --user start mdp.socket`, so on-demand start works from then on. Switching off: `disable --now mdp.socket`, remove the files, `daemon-reload`, and the owner drops its HTTP listener.
+8. **Idle and quit** (`service`): a pure function decides exit: window closed, 15 minutes since max(window closed, last request), not `App::busy()`, not owning the clipboard. `Quit` (from `--quit`): if busy, show the window with "Quit mdp? The open editor's changes are lost." (Quit / Cancel, Cancel focused) and reply `Opened`; else exit. The Settings "Quit mdp" button exits at once (Settings has no unsaved input).
+9. **Clipboard ownership** (`mdp_core::clipboard`): `System::copy_file` serves on a thread with `wait()`; an `Arc<AtomicU64>` generation and an "owned" flag let the trait answer `owns_clipboard()`. The fake returns false.
+10. **Generic page reader** (`mdp_core::import`): a page link (http(s), no media extension) → `og:image` if it ends in `.gif`, else `og:video`, else `og:image`; the name is the full `og:title`. `download_as(media, url)` downloads `media` and stores `url`.
+11. **Settings → Integrations** (`settings`): switch, address, key (Copy, New key), Quit mdp. The config gains `integration: bool` and `integration_key: String` (32 random bytes from `/dev/urandom`, hex; created when first switched on).
+12. **Tenor userscript** (`integrations/tenor/tenor.user.js`): delegated `mouseover` on `a[href*="/view/"]` results; button in a shadow root; `has` on hover (debounced, cached per permalink, cache cleared after a click); click → `save` with the permalink and a name from the image's alt text (trimmed at " GIF"). Address and key via `GM_getValue`, set through `GM_registerMenuCommand` prompts. No `integrations/shared/` yet: with one integration nothing is shared (move code there when the second one arrives).
+
+Requirement map: single instance → 2, 3, 4; window state survives → 1, 4 (`attach`); busy → 4; background service and on-demand start → 1, 7; idle exit → 8, 9; quit → 8, 11; endpoint has/save and replies → 3, 4, 5; tags/folder semantics → 4; links → 6, 7; Integrations section → 11, 7; vendor-neutral import → 10; Tenor button → 12.
+
+Rejected alternatives:
+- Separate daemon plus GUI client processes: the GUI's state (search, editor draft) would die with the window, and writes would need a second protocol.
+- Hiding the window instead of closing it: winit can't hide windows on Wayland (`set_visible` is unsupported).
+- D-Bus activation (zbus): more code, desktop-specific, still needs HTTP for the browser.
+- A browser extension with native messaging: needs extension packaging; the user wants userscripts.
+- A hand-written HTTP parser: security-sensitive parsing; `tiny_http` is small and blocking, which fits the thread model.
+- Always listening on TCP: nothing listens until the user switches the integration on.
+- Holding `save` open until the editor closes: the user chose an immediate reply.
+- Shared userscript code now: there's only one integration (YAGNI).
+
+## File plan
+
+### File map
+
+| File | Change |
+|---|---|
+| `AGENTS.md` | Vendor-neutral rule (done). Link to `docs/spec/integrations.md` under Layout. |
+| `docs/spec/cli.md` | Single instance, busy, `--quit`, `--link` (internal), `--service` (internal); drop "no background process". |
+| `docs/spec/integrations.md` (new) | Endpoint (has/save, JSON, results), links, key, activation, idle exit. Linked from `spec/README.md`. |
+| `docs/spec/settings.md` | Integrations section. |
+| `docs/spec/editor.md` | Generic page reader replaces Tenor wording. |
+| `docs/spec/future.md` | Headless save, hash lookup in has, similar images, moving an existing item to a supplied folder. |
+| `docs/DECISIONS.md` | "background service" entry (concept summary, rejected options); import entry: generic reader. |
+| `docs/architecture.md`, `docs/TODO.md`, `docs/progress.md`, `docs/feature_list.json` | Upkeep; remove the single-instance and clipboard TODOs; delete `docs/browser-import-handoff.md`. |
+| `crates/core/src/import.rs` | Generic page reader; `download_as`; `Library::find_by_url`. |
+| `crates/core/src/clipboard.rs` | `owns_clipboard()`; serving thread with `wait()`. |
+| `crates/core/src/config.rs` | `integration`, `integration_key`, `new_key()`. |
+| `crates/app/src/app.rs` | `App::handle`, `busy`, `attach`, quit confirmation; `App::new` takes `&egui::Context`. |
+| `crates/app/src/add.rs` | `Job::Download { media, url }`. |
+| `crates/app/src/editor.rs` | `Proposal` applied to a new or existing item's editor; preview reload on attach. |
+| `crates/app/src/gallery/mod.rs` | Texture reset on attach (reuse the `items_shifted` path). |
+| `crates/app/src/settings.rs` | Integrations section, Quit button. |
+| `crates/app/src/service/mod.rs` (new) | `Request`, `Reply`, `Item`, owner main loop, idle rule. |
+| `crates/app/src/service/control.rs` (new) | Lock, Unix socket, client/owner handoff, JSON lines. |
+| `crates/app/src/service/http.rs` (new) | `tiny_http` endpoint, auth, Host check. |
+| `crates/app/src/service/link.rs` (new) | `mdp://` parsing. |
+| `crates/app/src/service/systemd.rs` (new) | `LISTEN_FDS`, unit and desktop files, install/uninstall. |
+| `crates/app/src/main.rs` | Args (`--quit`, `--link`, `--service`) → `service::run`. |
+| `Cargo.toml`, `crates/app/Cargo.toml` | `tiny_http`, `libc` (flock), `serde`/`serde_json` for the app crate. |
+| `crates/app/tests/service.rs` (new) | e2e: handoff, has/save over HTTP, busy, idle. |
+| `integrations/tenor/tenor.user.js`, `integrations/README.md` (new) | Userscript and install notes. |
+
+### Interfaces
+
+```rust
+// service/mod.rs
+#[derive(Serialize, Deserialize)] #[serde(tag = "op", rename_all = "snake_case")]
+pub enum Request {
+    Launch { gallery: Option<String>, launch: LaunchArg, token: Option<String> },
+    Has { url: String, gallery: Option<String> },
+    Save { url: String, media: Option<String>, name: Option<String>,
+           tags: Option<Vec<String>>, folder: Option<String>, gallery: Option<String> },
+    Quit,
+}
+#[derive(Serialize, Deserialize)] #[serde(tag = "result", rename_all = "snake_case")]
+pub enum Reply { Ok, Opened, Busy, Found { items: Vec<Found> }, NotFound, Error { message: String } }
+#[derive(Serialize, Deserialize)]
+pub struct Found { pub name: String, pub folder: String, pub tags: Vec<String>, pub gallery: String }
+pub fn run(args: Args) -> ExitCode;   // client or owner
+pub fn should_exit(state: IdleState) -> bool; // pure, unit-tested
+
+// app.rs
+impl App {
+    pub fn new(ctx: &egui::Context, gallery, cache_dir, config_path, clipboard, launch) -> Self;
+    pub fn attach(&mut self, ctx: &egui::Context);       // new window
+    pub fn busy(&self) -> bool;
+    pub fn handle(&mut self, ctx: &egui::Context, request: Request) -> Reply;
+    pub fn wants_quit(&self) -> bool;
+}
+// core
+impl Library { pub fn find_by_url(&self, url: &str) -> Vec<usize>; }      // exact match
+pub fn download_as(media: &str, url: &str, allow_http: bool, cancel: &AtomicBool) -> Result<Staged, String>;
+pub trait Clipboard { /* … */ fn owns_clipboard(&self) -> bool { false } }
+```
+
+HTTP: `POST /v1/has` body `{"url": "...", "gallery": null}`; `POST /v1/save` body as `Request::Save` without `op`. Reply body: the `Reply` JSON. Status 200 for every `Reply`; 401 without a valid key; 400 bad JSON; 403 bad Host; 404 other paths.
+
+Control socket: one JSON `Request` line → one JSON `Reply` line. The client prints `Busy` as "mdp is busy: finish the open editor first", `Error` as its message; exit code 1 for both, 0 otherwise.
+
+### Code style
+
+Follow the existing crates: `//!` module header linking spec/decision; user-facing errors as plain `String`; background threads report through channels plus `request_repaint`; e2e tests with `egui_kittest` and `tests/common`; follow the `testing` skill. Keep functions small; no new abstraction layers beyond the files above.
+
+### Executor rules
+
+- Read this whole document and AGENTS.md; implement only your work item.
+- Load the `workstation` skill: cargo and git run through `workstation.exec` / `workstation.git`, never on the server copy.
+- Run the item's checks and the repository's standard checks (`cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`). Log results in the item, including checks not run and why.
+- If the plan is wrong or incomplete, fix the plan, add a Decision and continue; stop and report only if it changes user-visible behaviour from the Facts.
+- Never view the user's images or screen.
+- Mark the item done and update Status → Next action, `docs/progress.md` and `docs/feature_list.json` (feat-029 to feat-034, one per item 2-7).
+- Commit on master after the checks pass (Conventional Commits, English); one commit per item. Never push.
+
+### Work items
+
+#### 1. Docs and spec (done)
+
+Goal: the spec describes the new behaviour before code changes it.
+Files: `docs/spec/cli.md`, `docs/spec/integrations.md` (new), `docs/spec/README.md`, `docs/spec/settings.md`, `docs/spec/editor.md`, `docs/spec/future.md`, `docs/TODO.md`, `docs/progress.md`, `docs/feature_list.json` (add feat-029…034, status todo), `AGENTS.md` (link), delete `docs/browser-import-handoff.md` (its content now lives in Facts).
+Steps: write the Facts' behaviour spec into the spec files in the existing style; `future.md` gets the extension points.
+Checks: links resolve (`grep` each relative link target exists).
+Done when: no doc says "There is no background process" or mentions the handoff file.
+Log:
+- 2026-12-02: new `spec/integrations.md` (one instance, background service, endpoint has/save, links, switch, Tenor userscript), linked from `spec/README.md` (index row; scope exception for browser userscripts; closing the window keeps mdp running) and AGENTS.md Layout. `cli.md`: `--quit`, "With mdp already running" (busy rule), internal `--link`/`--service`; "no background process" removed. `settings.md`: Integrations section. `editor.md`: generic page reader replaces the Tenor wording. `future.md`: headless save, content lookup, similar images, moving to a supplied folder, more integrations; `--single` reuses the resident process. `TODO.md`: single-instance, clipboard-after-exit and Tenor-scraping questions removed (settled here). `progress.md`, `feature_list.json` (feat-029 to feat-034, todo). Deleted `docs/browser-import-handoff.md`; this document's two links to it became plain text so the link check passes.
+- Not in item 1's file list, left for item 2: `DECISIONS.md` Tenor import entry and `architecture.md` `import` row still say Tenor.
+- Checks: relative link check over `AGENTS.md` and `docs/**/*.md`: 81 links, 0 broken (anchors checked by hand); `grep` for "There is no background process" and "handoff" outside DESIGN.md: no matches. Cargo checks not run: docs only.
+
+#### 2. Vendor-neutral import and link lookup (todo) — feat-029
+
+Goal: generic page reader, `download_as`, `Library::find_by_url`.
+Files: `crates/core/src/import.rs`, its tests, `docs/DECISIONS.md` (import entry).
+Steps: replace `is_tenor_page`/`tenor_gif` with `is_page` (http(s), no media extension) and `page_media` (rule in Concept 10); keep `meta`. Convert the Tenor unit test to a generic page fixture (any `og:` page). `find_by_url`: exact, trimmed compare with `Item::url`.
+Checks: unit tests for page_media (gif image preferred; video; plain image; none), find_by_url (0, 1, 2 matches); standard checks.
+Done when: `grep -ri tenor crates/` returns nothing but test data, if any.
+Log:
+
+#### 3. App survives windows and handles requests (todo) — feat-030
+
+Goal: `App::new(&Context…)`, `attach`, `busy`, `handle` for `Launch`, `Has`, `Save`, plus the quit confirmation, all testable in-process.
+Files: `crates/app/src/app.rs`, `add.rs` (`Job::Download`), `editor.rs` (`Proposal`, preview reload), `gallery/mod.rs`, `crates/app/src/service/mod.rs` (types only, for now), `crates/app/tests/service.rs`.
+Steps: move the `Request`/`Reply` types in; implement `handle` per Concept 4; `Launch` reuses the existing `Launch` enum and `switch`; `Has` for another gallery uses `Library::open` + `find_by_url`; `Save` applies the Proposal. Gallery lookup by name/folder reuses `Config::find`.
+Checks (e2e with egui_kittest): second `Launch` keeps the typed search; `Launch` with another gallery switches; `Launch{Add}` while the editor is open → `Busy` and the editor's typed text stays; `Has` hit/miss/unknown gallery leaves the query untouched; `Save` with a known link opens that item's editor with the proposed name; `attach` with a new context keeps the query and editor text. Standard checks.
+Done when: all pass; the binary still behaves as before (main.rs unchanged except `App::new` signature).
+Log:
+
+#### 4. Single instance, resident owner, idle exit, quit (todo) — feat-031
+
+Goal: Concept 1, 2, 8, 9.
+Files: `service/mod.rs` (`run`, main loop, `should_exit`), `service/control.rs`, `main.rs` (`--quit`, `--service`), `crates/core/src/clipboard.rs`, `crates/app/Cargo.toml` (libc, serde_json), `tests/service.rs`.
+Steps: implement the launch algorithm; owner loop with `run_native` per window and the shared context slot; `Launch` replies are sent after the window shows; Wayland focus: `ViewportCommand::Focus` plus `RequestUserAttention`, using the forwarded activation token where winit allows (best effort; note what works in the Log).
+Checks: unit test `should_exit` table; integration test with a temp `XDG_RUNTIME_DIR`: owner side served by a test handler, two clients get replies, stale socket file recovered, concurrent cold starts produce one owner. Standard checks. Manual check for the user (record as not run by the agent): run `mdp` twice, close the window, run `mdp` again (search text kept), `mdp --quit`.
+Done when: checks pass; `spec/cli.md` matches.
+Log:
+
+#### 5. HTTP endpoint and Integrations settings (todo) — feat-032
+
+Goal: Concept 5, 11 (switch without systemd yet: on = the owner listens).
+Files: `service/http.rs`, `crates/core/src/config.rs`, `crates/app/src/settings.rs`, `Cargo.toml` (`tiny_http`), `tests/service.rs`, `docs/DECISIONS.md` (background service entry).
+Checks: HTTP tests against a real listener on port 0: 401 without/with wrong key, 403 wrong Host, has → found/not_found, save → opened/busy, 404. Settings e2e: switch on creates a key, New key changes it, Copy puts it on the fake clipboard. Standard checks.
+Log:
+
+#### 6. systemd activation and mdp:// links (todo) — feat-033
+
+Goal: Concept 6, 7.
+Files: `service/systemd.rs`, `service/link.rs`, `service/mod.rs`, `main.rs` (`--link`), `settings.rs` (switch installs/uninstalls).
+Steps: unit text generated from the current exe path; all `systemctl --user`/`xdg-mime` calls through `std::process::Command`, errors shown in Settings.
+Checks: unit tests for link parsing (percent-decoding, unknown host → error) and unit file text; integration test of `LISTEN_FDS` adoption with fds passed by the test (spawn the binary with prepared fds) if feasible, else log why not. Manual check for the user: switch on, quit mdp, run `curl` against `/v1/has` with the key: mdp starts; open `mdp://open` with `xdg-open`.
+Log:
+
+#### 7. Tenor userscript (todo) — feat-034
+
+Goal: Concept 12.
+Files: `integrations/tenor/tenor.user.js`, `integrations/README.md`.
+Steps: before writing selectors, fetch a Tenor search page and check the result markup (permalink anchors, image alt text); Violentmonkey grants `GM_xmlhttpRequest`, `GM_getValue`, `GM_setValue`, `GM_registerMenuCommand`; `@connect 127.0.0.1`. Render: In library / Save… / Opened in mdp / mdp busy / mdp not reachable / error text.
+Checks: `node --check` on the file. The browser walkthrough is the user's (install, hover, click); record it as not run by the agent.
+Log:
+
+#### 8. Move an existing item to a supplied folder (later, not now)
+
+Waits for folder moves (feat-026). Then: `Save` for a known link with a `folder` proposes the move in the editor.

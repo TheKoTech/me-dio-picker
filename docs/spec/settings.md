@@ -19,4 +19,12 @@
 | Minimum column width | Number input in points, 80–400 ([gallery.md](gallery.md#layout)) | 140 |
 | Allow `http://` downloads | Checkbox ([editor.md](editor.md#add-dialog)) | Off |
 
+## Integrations
+
+A section below the settings above ([integrations.md](integrations.md)):
+
+- **Browser integration** switch, off by default. On installs and enables the systemd user units (on-demand start) and the `mdp://` link handler, and starts the endpoint; off removes them and stops it. The key is created the first time it is switched on.
+- The endpoint address, and the key with **Copy** and **New key** (a new key makes the old one invalid).
+- **Quit mdp**: ends mdp at once (Settings holds no unsaved input).
+
 The gallery list and switcher are not in settings; they live in the header ([galleries.md](galleries.md)).

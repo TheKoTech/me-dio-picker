@@ -278,6 +278,64 @@
       ],
       "status": "done",
       "evidence": "2026-12-01 on the workstation: cargo fmt --all --check OK; cargo clippy --workspace --all-targets -D warnings OK; cargo test --workspace OK (e2e tests/editor.rs: Edit media heading and Update button save a rename; tests/add.rs: Add media heading and Add button add the item). Form area grew by 30 points for the heading. Confirmed by the user 2026-12-01."
+    },
+    {
+      "id": "feat-029",
+      "name": "Vendor-neutral import and link lookup",
+      "description": "Generic page reader (og:image/og:video/og:title) replaces the Tenor code; download_as; Library::find_by_url. DESIGN.md work item 2 (docs/spec/integrations.md, docs/background-service/DESIGN.md)",
+      "dependencies": [],
+      "status": "todo",
+      "evidence": ""
+    },
+    {
+      "id": "feat-030",
+      "name": "App survives windows and handles requests",
+      "description": "App::new(&Context), attach, busy, handle (Launch, Has, Save), quit confirmation, testable in-process. DESIGN.md work item 3 (docs/spec/integrations.md, docs/background-service/DESIGN.md)",
+      "dependencies": [
+        "feat-029"
+      ],
+      "status": "todo",
+      "evidence": ""
+    },
+    {
+      "id": "feat-031",
+      "name": "Single instance, resident owner, idle exit, quit",
+      "description": "Control socket and lock, owner loop reopening the window, 15-minute idle exit, clipboard ownership, --quit. DESIGN.md work item 4 (docs/spec/integrations.md, docs/background-service/DESIGN.md)",
+      "dependencies": [
+        "feat-030"
+      ],
+      "status": "todo",
+      "evidence": ""
+    },
+    {
+      "id": "feat-032",
+      "name": "HTTP endpoint and Integrations settings",
+      "description": "Loopback endpoint (has/save, key, Host check); Settings → Integrations switch, address, key, Quit mdp. DESIGN.md work item 5 (docs/spec/integrations.md, docs/background-service/DESIGN.md)",
+      "dependencies": [
+        "feat-031"
+      ],
+      "status": "todo",
+      "evidence": ""
+    },
+    {
+      "id": "feat-033",
+      "name": "systemd activation and mdp:// links",
+      "description": "systemd user socket/service, mdp:// desktop handler, --link; installed by the Integrations switch. DESIGN.md work item 6 (docs/spec/integrations.md, docs/background-service/DESIGN.md)",
+      "dependencies": [
+        "feat-032"
+      ],
+      "status": "todo",
+      "evidence": ""
+    },
+    {
+      "id": "feat-034",
+      "name": "Tenor userscript",
+      "description": "integrations/tenor/tenor.user.js: hover button (has), click save. DESIGN.md work item 7 (docs/spec/integrations.md, docs/background-service/DESIGN.md)",
+      "dependencies": [
+        "feat-033"
+      ],
+      "status": "todo",
+      "evidence": ""
     }
   ]
 }

@@ -25,6 +25,7 @@ This repository is AI-first. The user is a JS/TS web developer, not a Rust devel
 - Fix what you stumble on, even outside the current feature: bugs, unused code, refactors and simplifications. Mention them in the summary.
 - **Never view the user's local images or screen.** No screenshots, and no reading or viewing of image or video files on the workstation (personal folders, test runs, app output), unless the user explicitly allows it in this file. Using the user's media as test input for code (decoding, benchmarks) is fine. Judge visual results by metrics, or ask the user to look.
 - **Never lose user input.** State the user typed or chose survives navigation, dialogs, toggles and hiding. Example: text in the gallery search stays after opening an item's editor and closing it.
+- **mdp stays vendor-neutral.** No site-specific behaviour in `crates/` (no special cases for Tenor, Klipy, Discord…); rely on web standards (Open Graph tags, direct media links). Site-specific code lives only in `integrations/<site>/`, so a site change needs only an integration fix.
 - First make it work, then make it right. Quick tools are fine (save a useful benchmark or experiment as a reproducible script, like `spikes/egui-pixel/bench.sh`); refactor them once they prove useful.
 - Tests: decide when they are worth it, following the project `testing` skill. Prefer integration/e2e tests over trivial unit tests.
 
@@ -42,6 +43,7 @@ Run through `workstation.exec` from the repository root, in this order, and fix 
 
 Module map, ownership and where planned features go: [docs/architecture.md](docs/architecture.md).
 
+- Background service, local endpoint, `mdp://` links: spec [docs/spec/integrations.md](docs/spec/integrations.md), design and work items [docs/background-service/DESIGN.md](docs/background-service/DESIGN.md). Site userscripts go in `integrations/<site>/`.
 - `crates/core` (`mdp-core`): UI-free logic: library folder, index, search, media pipeline.
 - `crates/app` (`mdp`): the egui app and the `mdp` binary; `src/theme.rs` holds the pixel theme and its unit rule; `assets/` holds the font and the user's icons (white SVGs, tinted when drawn).
 - `tests/fixtures/`: shared test media and the script that generates it.
