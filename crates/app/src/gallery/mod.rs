@@ -168,11 +168,13 @@ impl Gallery {
         self.items_shifted();
     }
 
-    /// Make item `i` the grid's Tab stop and focus it, if the query shows it.
+    /// Make item `i` the grid's Tab stop and focus it, if the query shows it. The focus doesn't
+    /// look hovered until the next key press (spec: returning from the editor).
     pub fn focus_item(&mut self, i: usize) {
         if let Some(p) = self.shown.iter().position(|&s| s == i) {
             self.current = Some(p);
             self.focus_pending = true;
+            self.focus_visible = false;
         }
     }
 

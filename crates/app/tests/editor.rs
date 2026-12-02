@@ -328,7 +328,7 @@ fn an_item_whose_file_is_gone_keeps_its_card() {
 }
 
 #[test]
-fn a_card_returned_to_by_mouse_does_not_look_hovered() {
+fn a_card_returned_to_from_the_editor_does_not_look_hovered() {
     let tmp = tempfile::tempdir().unwrap();
     let library = tmp.path().join("library");
     place("wide.png", &library.join("wide.png"));
@@ -356,6 +356,15 @@ fn a_card_returned_to_by_mouse_does_not_look_hovered() {
     harness.key_press(Key::ArrowRight); // no card to the right: focus stays
     settle(&mut harness);
     assert!(edit_shown(&harness), "keyboard focus not shown");
+
+    // Section: E, then Esc, by keyboard: also not the hover look
+    harness.key_press(Key::E);
+    settle(&mut harness);
+    harness.key_press(Key::Escape);
+    settle(&mut harness);
+    let tile = harness.get_by_role_and_label(Role::Button, "wide");
+    assert!(tile.is_focused(), "edited card lost focus");
+    assert!(!edit_shown(&harness), "card looks hovered after Esc");
 }
 
 #[test]
