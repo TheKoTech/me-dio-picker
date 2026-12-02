@@ -5,7 +5,7 @@
 Level: executing
 Checkpoints: facts (user waived concept and file plan on 2026-12-02: "carry on unless blockers or a change of plans")
 Approved: facts 2026-12-02
-Next action: work item 2.
+Next action: work item 3.
 
 ## Decisions
 
@@ -234,7 +234,7 @@ Log:
 - Not in item 1's file list, left for item 2: `DECISIONS.md` Tenor import entry and `architecture.md` `import` row still say Tenor.
 - Checks: relative link check over `AGENTS.md` and `docs/**/*.md`: 81 links, 0 broken (anchors checked by hand); `grep` for "There is no background process" and "handoff" outside DESIGN.md: no matches. Cargo checks not run: docs only.
 
-#### 2. Vendor-neutral import and link lookup (todo) — feat-029
+#### 2. Vendor-neutral import and link lookup (done) — feat-029
 
 Goal: generic page reader, `download_as`, `Library::find_by_url`.
 Files: `crates/core/src/import.rs`, its tests, `docs/DECISIONS.md` (import entry).
@@ -242,6 +242,10 @@ Steps: replace `is_tenor_page`/`tenor_gif` with `is_page` (http(s), no media ext
 Checks: unit tests for page_media (gif image preferred; video; plain image; none), find_by_url (0, 1, 2 matches); standard checks.
 Done when: `grep -ri tenor crates/` returns nothing but test data, if any.
 Log:
+- 2026-12-02: `import.rs`: `is_page` + `page_media` replace `is_tenor_page`/`tenor_gif`; `meta` kept. `download` split into `get`, `mime`, `check_scheme` and `save` (the streaming part), shared with the new `download_as(media, url, …)`. `Library::find_by_url` next to `find_duplicate`. Unit tests: `pages_give_their_media_and_title` (GIF image preferred over video, video, plain image, none, missing title, `is_page`), `links_find_every_item_saved_with_them` (0, 1, 2 matches, trimming, exact case), `download_as` https rule added to `plain_http_is_not_downloaded`. Both new tests fail when the GIF preference or the URL compare is broken (checked). `tests/add.rs` header comment updated; DECISIONS "import" entry and architecture `import` row updated.
+- Deviation (no user-visible change from Facts): an extensionless link that answers with a media `Content-Type` is saved directly instead of being parsed as a page, so direct media links without an extension keep working as before. Page media links are checked against the https rule too.
+- `grep -ri tenor crates/`: only unit-test data, plus the search cheat sheet examples in `crates/app/src/header.rs` (`url:tenor`, `https://tenor.com`), which mirror spec/gallery.md and change no behaviour; left as product text.
+- Checks: `cargo fmt --all --check` ok; `cargo clippy --workspace --all-targets -- -D warnings` ok; `cargo test --workspace` ok (17 test binaries, 0 failures).
 
 #### 3. App survives windows and handles requests (todo) — feat-030
 

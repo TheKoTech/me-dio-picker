@@ -14,7 +14,7 @@ How the code is laid out and who owns what. Product behaviour: [spec/](spec/READ
 | `library` | `Library` (an open library: root folder plus items, newest first) and `Item`. Opening scans the folder and attaches what the index knows. Every change to items goes through `Library` methods, so disk and memory stay in step. |
 | `index` | The on-disk index (`.me-dio-picker/index.json`): format, load, atomic save, content hashes. |
 | `edit` | Input rules (names, folders, tags, URLs) and the `Library` methods `save`, `add`, `delete`, `name_error`. |
-| `import` | Getting media ready for the editor (`Staged`): file, clipboard, download, Tenor. Also `Library::find_duplicate`. |
+| `import` | Getting media ready for the editor (`Staged`): file, clipboard, download (direct links, web pages via Open Graph tags), `download_as`. Also `Library::find_duplicate` and `Library::find_by_url`. |
 | `search` | The query syntax (parse into terms), ranking items for the query; tag suggestions. |
 | `media` | Supported formats, pixel sizes, frame decoding (ffmpeg for video). |
 | `preview` | `Previews`: background decoding at a requested size, with the QOI disk cache. |

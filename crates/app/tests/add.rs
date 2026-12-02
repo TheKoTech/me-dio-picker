@@ -1,6 +1,6 @@
 //! End-to-end: adding media from the command line, Ctrl+V and the Add dialog.
 //! Spec: docs/spec/editor.md#add-dialog, docs/spec/cli.md. Downloads need the network and are
-//! covered in core only (Tenor parsing, https rule).
+//! covered in core only (page reader, https rule).
 
 mod common;
 

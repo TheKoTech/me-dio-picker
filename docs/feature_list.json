@@ -284,8 +284,8 @@
       "name": "Vendor-neutral import and link lookup",
       "description": "Generic page reader (og:image/og:video/og:title) replaces the Tenor code; download_as; Library::find_by_url. DESIGN.md work item 2 (docs/spec/integrations.md, docs/background-service/DESIGN.md)",
       "dependencies": [],
-      "status": "todo",
-      "evidence": ""
+      "status": "done",
+      "evidence": "2026-12-02: cargo fmt --all --check ok; cargo clippy --workspace --all-targets -- -D warnings ok; cargo test --workspace ok (new unit tests in crates/core/src/import.rs: pages_give_their_media_and_title, links_find_every_item_saved_with_them; both checked to fail when the rule is broken)"
     },
     {
       "id": "feat-030",
