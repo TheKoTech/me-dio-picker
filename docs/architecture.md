@@ -19,7 +19,7 @@ How the code is laid out and who owns what. Product behaviour: [spec/](spec/READ
 | `media` | Supported formats, pixel sizes, frame decoding (ffmpeg for video). |
 | `preview` | `Previews`: background decoding at a requested size, with the QOI disk cache. |
 | `config` | Device settings (`~/.config/mdp/config.json`) with the gallery list and the last gallery; library settings (`.me-dio-picker/settings.json`: the gallery name); `--gallery` lookup. |
-| `clipboard` | The `Clipboard` trait (the tests fake it) and the system clipboard. |
+| `clipboard` | The `Clipboard` trait (the tests fake it) and the system clipboard, which serves each copy on a thread until something else is copied (`owns_clipboard`). |
 
 ## App modules
 
@@ -33,7 +33,7 @@ How the code is laid out and who owns what. Product behaviour: [spec/](spec/READ
 | `settings` | The settings view; edits the `Config` and tells `App` to save it. |
 | `editor` | The editor view; returns an `Outcome` each frame. A request's `Proposal` (name, tags, folder) fills its inputs. |
 | `add` | The Add dialog and the background import job (`Running`). |
-| `service/` | The resident process (docs/spec/integrations.md). So far `Request`/`Reply`, the messages every source sends to `App::handle`. |
+| `service/` | The resident process (docs/spec/integrations.md): `run` (hand the command to the running mdp or become it), the owner loop that opens a window per request and exits when idle, `Request`/`Reply` for `App::handle`. `control.rs`: the per-user lock and control socket. |
 | `anim` | Decoded frames as textures, and the clock that stops while the window is unfocused. |
 | `pixel` | Pixel widgets and helpers: button, input, row, modal, `confirm`, placeholder, text metrics. |
 | `theme` | Colours, font, type scale, zoom (the unit rule). |

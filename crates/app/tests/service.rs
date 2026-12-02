@@ -1,6 +1,6 @@
 //! End-to-end: requests a running mdp answers (launches, has, save, quit), and its state
 //! surviving a new window. Spec: docs/spec/integrations.md, docs/spec/cli.md (With mdp already
-//! running).
+//! running), and launches finding the one running mdp through its control socket.
 
 mod common;
 
@@ -247,4 +247,81 @@ fn quitting_with_an_open_editor_asks_first() {
     harness.get_by_role_and_label(Role::Button, "Quit").click();
     settle(&mut harness);
     assert!(harness.state().wants_quit(), "Quit did not quit");
+}
+
+/// Launches finding each other through the control socket, in a temporary runtime folder (never
+/// the user's). The owner side is a stand-in that answers `Has` with not found, the rest with
+/// opened.
+#[cfg(unix)]
+mod one_mdp_per_user {
+    use super::{LINK, has};
+    use mdp::service::control::{self, Role};
+    use mdp::service::{Incoming, Reply, Request};
+    use std::os::unix::net::UnixListener;
+    use std::sync::{Arc, Barrier, mpsc};
+
+    fn answer_everything(owner: &control::Owner) {
+        let (tx, rx) = mpsc::channel::<Incoming>();
+        owner.serve(tx, || {}).unwrap();
+        std::thread::spawn(move || {
+            for (request, reply) in rx {
+                let answer = match request {
+                    Request::Has { .. } => Reply::NotFound,
+                    _ => Reply::Opened,
+                };
+                let _ = reply.send(answer);
+            }
+        });
+    }
+
+    fn client(dir: &std::path::Path) -> std::os::unix::net::UnixStream {
+        match control::claim(dir).unwrap() {
+            Role::Client(stream) => stream,
+            Role::Owner(_) => panic!("a second owner started"),
+        }
+    }
+
+    #[test]
+    fn later_launches_hand_their_request_to_the_running_mdp() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("mdp");
+
+        // Section: a socket left by a crashed mdp doesn't stop the next launch from owning
+        std::fs::create_dir(&dir).unwrap();
+        drop(UnixListener::bind(dir.join("control.sock")).unwrap());
+        let Role::Owner(owner) = control::claim(&dir).unwrap() else {
+            panic!("the stale socket was taken for a running mdp");
+        };
+        answer_everything(&owner);
+
+        // Section: two later launches get the owner's replies
+        let reply = control::send(client(&dir), &has(LINK, None)).unwrap();
+        assert_eq!(reply, Reply::NotFound, "first client");
+        let reply = control::send(client(&dir), &Request::Quit).unwrap();
+        assert_eq!(reply, Reply::Opened, "second client");
+
+        // Section: once the owner exits, the next launch owns
+        drop(owner);
+        let role = control::claim(&dir).unwrap();
+        assert!(matches!(role, Role::Owner(_)), "no owner after exit");
+    }
+
+    #[test]
+    fn simultaneous_first_launches_end_with_one_owner() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("mdp");
+        let start = Arc::new(Barrier::new(8));
+        let launches: Vec<_> = (0..8)
+            .map(|_| {
+                let (dir, start) = (dir.clone(), start.clone());
+                std::thread::spawn(move || {
+                    start.wait();
+                    control::claim(&dir).unwrap()
+                })
+            })
+            .collect();
+        let roles: Vec<Role> = launches.into_iter().map(|l| l.join().unwrap()).collect();
+        let owners = roles.iter().filter(|r| matches!(r, Role::Owner(_))).count();
+        assert_eq!(owners, 1, "owners among simultaneous launches");
+    }
 }

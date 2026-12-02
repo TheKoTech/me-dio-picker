@@ -185,6 +185,11 @@ impl App {
             || self.quitting.is_some()
     }
 
+    /// Something copied from mdp is still on the clipboard.
+    pub fn owns_clipboard(&self) -> bool {
+        self.clipboard.owns_clipboard()
+    }
+
     /// Quit was asked for (and confirmed, if something was open).
     pub fn wants_quit(&self) -> bool {
         self.quit
@@ -220,7 +225,11 @@ impl App {
             }
         };
         if !matches!(reply, Reply::Error { .. }) {
+            // Wayland ignores Focus for an open window; it may mark it urgent instead.
             ctx.send_viewport_cmd(ViewportCommand::Focus);
+            ctx.send_viewport_cmd(ViewportCommand::RequestUserAttention(
+                egui::UserAttentionType::Informational,
+            ));
             ctx.request_repaint();
         }
         reply

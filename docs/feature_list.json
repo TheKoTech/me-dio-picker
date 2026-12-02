@@ -304,8 +304,8 @@
       "dependencies": [
         "feat-030"
       ],
-      "status": "todo",
-      "evidence": ""
+      "status": "testing",
+      "evidence": "2026-12-02: cargo fmt --all --check ok; cargo clippy --workspace --all-targets -- -D warnings ok; cargo test --workspace ok (18 binaries, 0 failures), incl. service::tests should_exit table and tests/service.rs one_mdp_per_user (handoff, stale socket, owner exit, 8 simultaneous launches -> one owner; both fail without the lock or stale-socket removal). Binary smoke run with temp XDG_* folders and no display (--service, second --service, unknown gallery, usage, --quit). Waiting for the user's manual check with a real window (DESIGN.md item 4 Log)."
     },
     {
       "id": "feat-032",

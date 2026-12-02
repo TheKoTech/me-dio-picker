@@ -2,7 +2,11 @@
 //! paste (docs/spec/editor.md#add-dialog). Why arboard and `text/uri-list`: docs/DECISIONS.md,
 //! "copy actions".
 
+#[cfg(target_os = "linux")]
+use arboard::SetExtLinux;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// What the clipboard holds, in the order it is checked: files win over image data (file
 /// managers), image data over text.
@@ -28,14 +32,54 @@ pub trait Clipboard {
     /// Put text on the clipboard (hosting URLs).
     fn copy_text(&mut self, text: &str) -> Result<(), String>;
     fn read(&mut self) -> Content;
+    /// Something this app copied is still on the clipboard (spec: mdp doesn't exit on its own
+    /// meanwhile, docs/spec/integrations.md#background-service).
+    fn owns_clipboard(&self) -> bool {
+        false
+    }
 }
 
-/// The OS clipboard. On Wayland the copied data lives as long as the app does.
-pub struct System(Result<arboard::Clipboard, String>);
+/// The OS clipboard. The copied data lives as long as the app does: each copy is served by a
+/// thread that waits until another app takes the clipboard (Linux; elsewhere it returns at once).
+pub struct System {
+    clipboard: Result<arboard::Clipboard, String>,
+    /// Copies started, and the newest one whose serving thread has ended.
+    copies: Arc<AtomicU64>,
+    released: Arc<AtomicU64>,
+}
 
 impl System {
     pub fn new() -> Self {
-        Self(arboard::Clipboard::new().map_err(|e| e.to_string()))
+        Self {
+            clipboard: arboard::Clipboard::new().map_err(|e| e.to_string()),
+            copies: Arc::default(),
+            released: Arc::default(),
+        }
+    }
+
+    /// Put data on the clipboard with `set` and serve it on a thread until it is replaced. Errors
+    /// after the clipboard opened can only be printed: the thread is still serving when this
+    /// returns.
+    fn serve(
+        &mut self,
+        set: impl FnOnce(arboard::Set) -> Result<(), arboard::Error> + Send + 'static,
+    ) -> Result<(), String> {
+        self.clipboard.as_ref().map_err(|e| e.clone())?;
+        let copy = self.copies.fetch_add(1, Ordering::SeqCst) + 1;
+        let released = self.released.clone();
+        std::thread::spawn(move || {
+            let served = arboard::Clipboard::new().and_then(|mut clipboard| {
+                let request = clipboard.set();
+                #[cfg(target_os = "linux")]
+                let request = request.wait();
+                set(request)
+            });
+            if let Err(e) = served {
+                eprintln!("Can't copy: {e}");
+            }
+            released.fetch_max(copy, Ordering::SeqCst);
+        });
+        Ok(())
     }
 }
 
@@ -47,20 +91,21 @@ impl Default for System {
 
 impl Clipboard for System {
     fn copy_file(&mut self, path: &Path) -> Result<(), String> {
-        let clipboard = self.0.as_mut().map_err(|e| e.clone())?;
-        clipboard
-            .set()
-            .file_list(&[path])
-            .map_err(|e| e.to_string())
+        let path = path.to_owned();
+        self.serve(move |set| set.file_list(&[path]))
     }
 
     fn copy_text(&mut self, text: &str) -> Result<(), String> {
-        let clipboard = self.0.as_mut().map_err(|e| e.clone())?;
-        clipboard.set_text(text).map_err(|e| e.to_string())
+        let text = text.to_owned();
+        self.serve(move |set| set.text(text))
+    }
+
+    fn owns_clipboard(&self) -> bool {
+        self.released.load(Ordering::SeqCst) != self.copies.load(Ordering::SeqCst)
     }
 
     fn read(&mut self) -> Content {
-        let Ok(clipboard) = self.0.as_mut() else {
+        let Ok(clipboard) = self.clipboard.as_mut() else {
             return Content::Empty;
         };
         if let Ok(files) = clipboard.get().file_list()

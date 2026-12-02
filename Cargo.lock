@@ -2061,6 +2061,7 @@ dependencies = [
  "mdp-core",
  "rfd",
  "serde",
+ "serde_json",
  "tempfile",
 ]
 
