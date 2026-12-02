@@ -6,6 +6,7 @@
 
 #[cfg(unix)]
 pub mod control;
+pub mod http;
 
 use crate::{App, Launch};
 use eframe::egui;
@@ -96,16 +97,23 @@ pub fn run(command: Command) -> ExitCode {
                 let (tx, rx) = mpsc::channel();
                 let slot = Slot::default();
                 let waking = slot.clone();
-                if let Err(e) = owner.serve(tx, move || wake(&waking)) {
+                if let Err(e) = owner.serve(tx.clone(), move || wake(&waking)) {
                     return fail(format!("Can't listen for other launches: {e}"));
                 }
-                own(command, rx, slot)
+                let integration = Integration {
+                    requests: tx,
+                    slot: slot.clone(),
+                    endpoint: None,
+                    failed: false,
+                };
+                own(command, rx, slot, Some(integration))
             }
             Err(e) => fail(format!("Can't reach mdp: {e}")),
         };
     }
-    // Nothing can reach this mdp: it exits when its window closes, as before.
-    own(command, mpsc::channel().1, Slot::default())
+    // Nothing can reach this mdp: it exits when its window closes, as before, and doesn't listen
+    // for integrations either.
+    own(command, mpsc::channel().1, Slot::default(), None)
 }
 
 fn fail(message: impl std::fmt::Display) -> ExitCode {
@@ -147,7 +155,12 @@ fn listed(arg: String) -> String {
 }
 
 /// Become the owner: start the app as `command` asks, then serve `requests`.
-fn own(command: Command, requests: Receiver<Incoming>, slot: Slot) -> ExitCode {
+fn own(
+    command: Command,
+    requests: Receiver<Incoming>,
+    slot: Slot,
+    integration: Option<Integration>,
+) -> ExitCode {
     let config_path = config::default_path();
     let (gallery, launch, window) = match command {
         Command::Quit => return ExitCode::SUCCESS, // nothing runs
@@ -175,6 +188,7 @@ fn own(command: Command, requests: Receiver<Incoming>, slot: Slot) -> ExitCode {
         ctx,
         requests,
         slot,
+        integration,
     };
     resident.serve(window.then(Opening::default))
 }
@@ -247,6 +261,40 @@ struct Opening {
     token: Option<String>,
 }
 
+/// The local endpoint, kept in step with the app's browser integration switch and key.
+struct Integration {
+    requests: Sender<Incoming>,
+    slot: Slot,
+    endpoint: Option<http::Endpoint>,
+    /// Listening failed; not retried until the switch is turned off and on.
+    failed: bool,
+}
+
+impl Integration {
+    fn sync(&mut self, app: &mut App) {
+        let Some(key) = app.integration_key() else {
+            self.endpoint = None;
+            self.failed = false;
+            return;
+        };
+        if let Some(endpoint) = &self.endpoint {
+            return endpoint.set_key(&key);
+        }
+        if self.failed {
+            return;
+        }
+        let slot = self.slot.clone();
+        let requests = self.requests.clone();
+        match http::Endpoint::start(http::ADDRESS, &key, requests, move || wake(&slot)) {
+            Ok(endpoint) => self.endpoint = Some(endpoint),
+            Err(e) => {
+                self.failed = true;
+                app.endpoint_failed(format!("Can't listen on {}: {e}", http::ADDRESS));
+            }
+        }
+    }
+}
+
 struct Resident {
     app: App,
     /// The last window's context (or the first, headless one): requests answered while no
@@ -254,12 +302,17 @@ struct Resident {
     ctx: egui::Context,
     requests: Receiver<Incoming>,
     slot: Slot,
+    /// `None` when nothing can reach this mdp (no control socket).
+    integration: Option<Integration>,
 }
 
 impl Resident {
     fn serve(&mut self, mut window: Option<Opening>) -> ExitCode {
         let mut since = Instant::now();
         loop {
+            if let Some(integration) = &mut self.integration {
+                integration.sync(&mut self.app);
+            }
             if let Some(opening) = window.take() {
                 if let Err(e) = self.show(opening) {
                     return fail(format!("Can't open the window: {e}"));
@@ -320,6 +373,7 @@ impl Resident {
             unsafe { std::env::set_var("XDG_ACTIVATION_TOKEN", token) };
         }
         let (app, requests, slot) = (&mut self.app, &self.requests, &self.slot);
+        let integration = &mut self.integration;
         let reply = opening.reply;
         eframe::run_native(
             "me-dio-picker",
@@ -331,6 +385,7 @@ impl Resident {
                     app,
                     requests,
                     reply,
+                    integration,
                 }))
             }),
         )?;
@@ -361,6 +416,7 @@ struct Window<'a> {
     requests: &'a Receiver<Incoming>,
     /// For the request that opened the window: sent once it shows.
     reply: Option<(Reply, Sender<Reply>)>,
+    integration: &'a mut Option<Integration>,
 }
 
 impl eframe::App for Window<'_> {
@@ -373,6 +429,10 @@ impl eframe::App for Window<'_> {
             let _ = tx.send(self.app.handle(&ctx, request));
         }
         eframe::App::ui(self.app, root, frame);
+        // Settings may have switched the integration or made a new key.
+        if let Some(integration) = self.integration {
+            integration.sync(self.app);
+        }
     }
 }
 

@@ -5,7 +5,7 @@
 Level: executing
 Checkpoints: facts (user waived concept and file plan on 2026-12-02: "carry on unless blockers or a change of plans")
 Approved: facts 2026-12-02
-Next action: work item 5.
+Next action: work item 6.
 
 ## Decisions
 
@@ -278,12 +278,17 @@ Log:
 - Checks: `cargo fmt --all --check` ok; `cargo clippy --workspace --all-targets -- -D warnings` ok; `cargo test --workspace` ok (18 test binaries, 0 failures).
 - Manual check for the user (not run by the agent): run `mdp`, type a search, run `mdp` again (window focused or marked urgent, search kept); close the window, run `mdp` (search kept); `mdp --quit` (`pgrep -x mdp` prints nothing). Open an item's editor, type a name, run `mdp --add some.gif` (prints "mdp is busy…", exit 1), then `mdp --quit` (asks "Quit mdp?"). Copy a file in mdp, close the window, paste it elsewhere (still pastes).
 
-#### 5. HTTP endpoint and Integrations settings (todo) — feat-032
+#### 5. HTTP endpoint and Integrations settings (done) — feat-032
 
 Goal: Concept 5, 11 (switch without systemd yet: on = the owner listens).
 Files: `service/http.rs`, `crates/core/src/config.rs`, `crates/app/src/settings.rs`, `Cargo.toml` (`tiny_http`), `tests/service.rs`, `docs/DECISIONS.md` (background service entry).
 Checks: HTTP tests against a real listener on port 0: 401 without/with wrong key, 403 wrong Host, has → found/not_found, save → opened/busy, 404. Settings e2e: switch on creates a key, New key changes it, Copy puts it on the fake clipboard. Standard checks.
 Log:
+- 2026-12-02: `service/http.rs`: `Endpoint::start(address, key, requests, wake)` (`tiny_http`; a thread per request, the reply comes through the same channel as launches), `set_key`, `port`; dropping it unblocks the server. Checks in order: Host (`127.0.0.1:<port>` or `localhost:<port>`) → 403, `POST /v1/has|save` else 404, Bearer key (constant-time compare; an empty key never matches) → 401, JSON object → 400. The path sets `op`, overriding any `op` in the body, so only `has`/`save` can arrive this way. Error bodies are `{"message": …}`; bodies are read up to 64 KiB. `service/mod.rs`: `Integration` (sender, slot, endpoint, failed flag) synced with `App::integration_key()` at the top of the owner loop and after every window frame: on → listen on `ADDRESS` (or `set_key`), off → drop; a failed bind sets `App::endpoint_failed` ("Can't listen on 127.0.0.1:47281: …", shown in Settings) and isn't retried until the switch goes off and on. `config.rs`: `integration`, `integration_key`, `new_key()`. `settings.rs`: Integrations section (Browser integration checkbox; while on, Address `http://127.0.0.1:47281` and the key with Copy and New key; errors) and a Quit mdp button (`Outcome::Quit` → `App` quits and closes the window). `Settings::show` now takes the clipboard and the endpoint error. DECISIONS "background service" entry; architecture rows.
+- Deviations (no user-visible change from Facts): the key is shown in full next to Copy (the spec says the section shows the key). Without `XDG_RUNTIME_DIR` (mdp runs alone, nothing can reach it) the endpoint doesn't listen even with the switch on. The Integrations section doesn't install anything yet (item 6).
+- Tests: `tests/service.rs` `endpoint::integrations_reach_the_app_only_with_the_key_and_a_local_host` (real listener on `127.0.0.1:0`, raw HTTP over `TcpStream`, the app answers on the test thread as the window does: 401 without and with a wrong key, 403 for another Host, 404 for another path, 400 for bad JSON, has found / not_found with `localhost` as Host and an `op: quit` in the body ignored, save opened then busy with the editor's name kept, a new key refuses the old one). `tests/settings.rs` `the_browser_integration_key_is_made_once_and_can_be_copied_or_replaced` (off by default with no key; on creates and saves a 64-hex key; Copy puts it on the fake clipboard; New key replaces it; off and on again keeps it; Quit mdp quits). Checked failing with the Host check disabled, with the body's `op` kept, and without key creation. Not automated: the owner's `Integration::sync` with a real window (binding would use the real port 47281, which tests must not touch).
+- Checks: `cargo fmt --all --check` ok; `cargo clippy --workspace --all-targets -- -D warnings` ok; `cargo test --workspace` ok (18 test binaries, 0 failures).
+- Manual check for the user (not run by the agent): Settings → Integrations → switch Browser integration on; Copy the key; `curl -s -X POST http://127.0.0.1:47281/v1/has -H "Authorization: Bearer <key>" -d '{"url":"<a saved item's link>"}'` prints `{"result":"found",…}`; with a wrong key: HTTP 401; `curl … /v1/save -d '{"url":"<that link>","name":"test"}'` opens that item's editor with the name "test" (`{"result":"opened"}`); New key, then the old key gets 401; switch off, then `curl` can't connect. Quit mdp ends the process (`pgrep -x mdp` prints nothing).
 
 #### 6. systemd activation and mdp:// links (todo) — feat-033
 

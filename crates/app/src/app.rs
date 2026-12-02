@@ -70,6 +70,8 @@ pub struct App {
     config_path: Option<PathBuf>,
     /// Why the config couldn't be read or saved.
     config_error: Option<String>,
+    /// Why the local endpoint can't listen (shown in Settings).
+    endpoint_error: Option<String>,
     add_dialog: Option<AddDialog>,
     /// The search syntax cheat sheet is open; true on the frame it opens (focus Close).
     help: Option<bool>,
@@ -135,6 +137,7 @@ impl App {
             config,
             config_path,
             config_error,
+            endpoint_error: None,
             error: None,
             picking: None,
             name_form: None,
@@ -188,6 +191,18 @@ impl App {
     /// Something copied from mdp is still on the clipboard.
     pub fn owns_clipboard(&self) -> bool {
         self.clipboard.owns_clipboard()
+    }
+
+    /// The endpoint key while the browser integration is on: the local endpoint should listen.
+    pub fn integration_key(&self) -> Option<String> {
+        let key = &self.config.integration_key;
+        (self.config.integration && !key.is_empty()).then(|| key.clone())
+    }
+
+    /// The local endpoint couldn't start; Settings says why until the integration is switched
+    /// off.
+    pub fn endpoint_failed(&mut self, error: String) {
+        self.endpoint_error = Some(error);
     }
 
     /// Quit was asked for (and confirmed, if something was open).
@@ -653,9 +668,24 @@ impl App {
         let View::Settings(view) = &mut self.view else {
             return;
         };
-        match view.show(ui, &mut self.config) {
+        let endpoint_error = self.endpoint_error.as_deref();
+        match view.show(
+            ui,
+            &mut self.config,
+            self.clipboard.as_mut(),
+            endpoint_error,
+        ) {
             settings::Outcome::Stay => {}
-            settings::Outcome::Changed => self.save_config(),
+            settings::Outcome::Changed => {
+                if !self.config.integration {
+                    self.endpoint_error = None;
+                }
+                self.save_config();
+            }
+            settings::Outcome::Quit => {
+                self.quit = true;
+                ui.ctx().send_viewport_cmd(ViewportCommand::Close);
+            }
             settings::Outcome::Back => {
                 self.view = View::Gallery;
                 self.focus_search = true;

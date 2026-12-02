@@ -314,8 +314,8 @@
       "dependencies": [
         "feat-031"
       ],
-      "status": "todo",
-      "evidence": ""
+      "status": "testing",
+      "evidence": "2026-12-02: cargo fmt --all --check ok; cargo clippy --workspace --all-targets -- -D warnings ok; cargo test --workspace ok (18 binaries, 0 failures), incl. tests/service.rs endpoint::integrations_reach_the_app_only_with_the_key_and_a_local_host (real listener on port 0: 401 no/wrong key, 403 other Host, 404, 400 bad JSON, has found/not_found, op in body ignored, save opened then busy with input kept, new key refuses the old one) and tests/settings.rs the_browser_integration_key_is_made_once_and_can_be_copied_or_replaced. Both fail with the Host check, the path-set op or the key creation broken (checked). Owner glue (start/stop listener with the switch) not automated: it would bind the real port; waits for the user's manual check (DESIGN.md item 5 Log)."
     },
     {
       "id": "feat-033",

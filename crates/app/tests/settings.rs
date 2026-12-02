@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{place, settle, start_with_config, wait_for};
+use common::{FakeClipboard, place, settle, start_gallery, start_with_config, wait_for};
 use eframe::egui::{Key, Modifiers, Role};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
@@ -146,4 +146,61 @@ fn a_damaged_settings_file_is_reported_and_kept() {
         .count();
     assert_eq!(status, 1, "no message about the damaged settings");
     assert_eq!(std::fs::read_to_string(&config_path).unwrap(), "{ oops");
+}
+
+#[test]
+fn the_browser_integration_key_is_made_once_and_can_be_copied_or_replaced() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (library, config_path) = setup(tmp.path());
+    let clipboard = FakeClipboard::default();
+    let mut harness = start_gallery(
+        Some(library),
+        Some(config_path.clone()),
+        clipboard.clone(),
+        mdp::Launch::Gallery,
+    );
+    wait_for(&mut harness, "t00");
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::Comma);
+    settle(&mut harness);
+    let saved = || config::load(&config_path).unwrap();
+
+    // Section: off by default, with no key
+    assert!(
+        harness.query_by_label("New key").is_none(),
+        "key shown while off"
+    );
+    assert_eq!(harness.state().integration_key(), None);
+
+    // Section: switching on makes a key, saved at once
+    harness.get_by_label("Browser integration").click();
+    settle(&mut harness);
+    let key = saved().integration_key;
+    assert!(saved().integration, "switch not saved");
+    assert_eq!(key.len(), 64, "key {key:?}");
+    assert_eq!(harness.state().integration_key(), Some(key.clone()));
+
+    // Section: Copy puts the key on the clipboard
+    harness.get_by_label("Copy").click();
+    settle(&mut harness);
+    assert_eq!(clipboard.copied_texts(), std::slice::from_ref(&key));
+
+    // Section: New key replaces it
+    harness.get_by_label("New key").click();
+    settle(&mut harness);
+    let new = saved().integration_key;
+    assert_ne!(new, key, "New key kept the old key");
+    assert_eq!(harness.state().integration_key(), Some(new.clone()));
+
+    // Section: off stops the endpoint but keeps the key; on again reuses it
+    harness.get_by_label("Browser integration").click();
+    settle(&mut harness);
+    assert_eq!(harness.state().integration_key(), None, "still on");
+    harness.get_by_label("Browser integration").click();
+    settle(&mut harness);
+    assert_eq!(saved().integration_key, new, "switching on made a new key");
+
+    // Section: Quit mdp ends it
+    harness.get_by_label("Quit mdp").click();
+    settle(&mut harness);
+    assert!(harness.state().wants_quit(), "Quit mdp did not quit");
 }

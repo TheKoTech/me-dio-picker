@@ -30,10 +30,10 @@ How the code is laid out and who owns what. Product behaviour: [spec/](spec/READ
 | `gallery/` | `mod`: grid state, filtering, input. `card`: drawing one card. `layout`: columns, masonry, arrow-key moves (pure geometry, unit-tested). |
 | `header` | The two header rows above the grid: Folders, the gallery name input and Save, switcher, Settings; search, `?` with the search syntax cheat sheet, and Add. Only the switcher and Settings when the gallery's folder is missing. |
 | `galleries` | First-start screen, folder picker thread, the Name dialog for a new gallery, the switcher popup. |
-| `settings` | The settings view; edits the `Config` and tells `App` to save it. |
+| `settings` | The settings view; edits the `Config` and tells `App` to save it. The Integrations section: browser integration switch, endpoint address, key (Copy, New key), Quit mdp. |
 | `editor` | The editor view; returns an `Outcome` each frame. A request's `Proposal` (name, tags, folder) fills its inputs. |
 | `add` | The Add dialog and the background import job (`Running`). |
-| `service/` | The resident process (docs/spec/integrations.md): `run` (hand the command to the running mdp or become it), the owner loop that opens a window per request and exits when idle, `Request`/`Reply` for `App::handle`. `control.rs`: the per-user lock and control socket. |
+| `service/` | The resident process (docs/spec/integrations.md): `run` (hand the command to the running mdp or become it), the owner loop that opens a window per request and exits when idle, `Request`/`Reply` for `App::handle`. `control.rs`: the per-user lock and control socket. `http.rs`: the local endpoint for integrations (`tiny_http`, key and Host checks), kept listening by the owner while the browser integration is on. |
 | `anim` | Decoded frames as textures, and the clock that stops while the window is unfocused. |
 | `pixel` | Pixel widgets and helpers: button, input, row, modal, `confirm`, placeholder, text metrics. |
 | `theme` | Colours, font, type scale, zoom (the unit rule). |

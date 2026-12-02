@@ -23,6 +23,10 @@ pub struct Config {
     pub galleries: Vec<Gallery>,
     /// The folder of the gallery opened last, which opens on start.
     pub last: Option<PathBuf>,
+    /// The browser integration is on: the local endpoint listens (docs/spec/integrations.md).
+    pub integration: bool,
+    /// What integrations send with every request ([`new_key`]); empty until first switched on.
+    pub integration_key: String,
 }
 
 /// A gallery in the device list. The name is a copy of the library settings' name, kept so the
@@ -48,6 +52,8 @@ impl Default for Config {
             allow_http: false,
             galleries: Vec::new(),
             last: None,
+            integration: false,
+            integration_key: String::new(),
         }
     }
 }
@@ -129,6 +135,13 @@ pub fn save_library(root: &Path, settings: &LibrarySettings) -> io::Result<()> {
     index::write_atomic(&path, &serde_json::to_vec_pretty(settings)?)
 }
 
+/// A new endpoint key: 32 random bytes from the OS, as hex.
+pub fn new_key() -> io::Result<String> {
+    let mut bytes = [0u8; 32];
+    io::Read::read_exact(&mut std::fs::File::open("/dev/urandom")?, &mut bytes)?;
+    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
+}
+
 /// `~/.config/mdp/config.json` (the platform's config folder elsewhere).
 pub fn default_path() -> Option<PathBuf> {
     let dirs = directories::ProjectDirs::from("", "", "mdp")?;
@@ -172,6 +185,8 @@ mod tests {
                 name: "Memes".into(),
             }],
             last: Some("/m/memes".into()),
+            integration: true,
+            integration_key: "k".into(),
         };
         save(&path, &config).unwrap();
         assert_eq!(load(&path).unwrap(), config);

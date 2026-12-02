@@ -325,3 +325,114 @@ mod one_mdp_per_user {
         assert_eq!(owners, 1, "owners among simultaneous launches");
     }
 }
+
+/// The local endpoint on a free port (never the real one), answered by the app as the open
+/// window answers it.
+mod endpoint {
+    use super::{LINK, found, setup, start, value};
+    use crate::common::{settle, wait_for};
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
+    use mdp::Launch;
+    use mdp::service::http::Endpoint;
+    use mdp::service::{Incoming, Reply};
+    use std::io::{Read, Write};
+    use std::net::TcpStream;
+    use std::sync::mpsc::{self, Receiver};
+    use std::time::Duration;
+
+    /// A raw HTTP POST; the status and body of the answer.
+    fn post(port: u16, path: &str, host: &str, key: &str, body: &str) -> (u16, String) {
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        write!(
+            stream,
+            "POST {path} HTTP/1.1\r\nHost: {host}\r\nAuthorization: Bearer {key}\r\n\
+             Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+        .unwrap();
+        let mut response = String::new();
+        stream.read_to_string(&mut response).unwrap();
+        let status = response[9..12].parse().unwrap();
+        let (_, body) = response.split_once("\r\n\r\n").unwrap();
+        (status, body.to_owned())
+    }
+
+    /// Run `send` on another thread while the app answers what arrives, then let it draw.
+    fn call(
+        harness: &mut Harness<mdp::App>,
+        requests: &Receiver<Incoming>,
+        send: impl FnOnce() -> (u16, String) + Send + 'static,
+    ) -> (u16, String) {
+        let client = std::thread::spawn(send);
+        while !client.is_finished() {
+            if let Ok((request, reply)) = requests.try_recv() {
+                let ctx = harness.ctx.clone();
+                let _ = reply.send(harness.state_mut().handle(&ctx, request));
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        settle(harness);
+        client.join().unwrap()
+    }
+
+    fn reply(answer: (u16, String)) -> Reply {
+        assert_eq!(answer.0, 200, "status of {}", answer.1);
+        serde_json::from_str(&answer.1).unwrap()
+    }
+
+    #[test]
+    fn integrations_reach_the_app_only_with_the_key_and_a_local_host() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut harness = start(setup(tmp.path()), Launch::Gallery);
+        wait_for(&mut harness, "tall");
+        harness.get_by_label("Search").type_text("wi");
+        settle(&mut harness);
+        let (tx, rx) = mpsc::channel();
+        let endpoint = Endpoint::start("127.0.0.1:0", "secret", tx, || {}).unwrap();
+        let port = endpoint.port();
+        let host = format!("127.0.0.1:{port}");
+        let has = format!(r#"{{"url": "{LINK}"}}"#);
+        let mut ask = |path: &'static str, host: &str, key: &'static str, body: &str| {
+            let (host, body) = (host.to_owned(), body.to_owned());
+            call(&mut harness, &rx, move || {
+                post(port, path, &host, key, &body)
+            })
+        };
+
+        // Section: refused without the key, with a wrong key, from another host, elsewhere
+        assert_eq!(ask("/v1/has", &host, "", &has).0, 401, "no key");
+        assert_eq!(ask("/v1/has", &host, "secreT", &has).0, 401, "wrong key");
+        let rebound = format!("evil.example:{port}");
+        assert_eq!(ask("/v1/has", &rebound, "secret", &has).0, 403, "host");
+        assert_eq!(ask("/v1/quit", &host, "secret", "{}").0, 404, "path");
+        assert_eq!(ask("/v1/has", &host, "secret", "{").0, 400, "bad JSON");
+
+        // Section: has answers found or not found; the path decides what is done
+        assert_eq!(
+            reply(ask("/v1/has", &host, "secret", &has)),
+            found("wide", "Memes")
+        );
+        let localhost = format!("localhost:{port}");
+        let other = r#"{"url": "https://example.com/other", "op": "quit"}"#;
+        assert_eq!(
+            reply(ask("/v1/has", &localhost, "secret", other)),
+            Reply::NotFound
+        );
+
+        // Section: save opens the editor; another save meanwhile is busy and changes nothing
+        let save = |name: &str| format!(r#"{{"url": "{LINK}", "name": "{name}"}}"#);
+        let opened = reply(ask("/v1/save", &host, "secret", &save("panorama")));
+        assert_eq!(opened, Reply::Opened);
+        let busy = reply(ask("/v1/save", &host, "secret", &save("other")));
+        assert_eq!(busy, Reply::Busy);
+
+        // Section: a new key makes the old one invalid
+        endpoint.set_key("fresh");
+        assert_eq!(ask("/v1/has", &host, "secret", &has).0, 401, "old key");
+        assert_eq!(ask("/v1/has", &host, "fresh", &has).0, 200, "new key");
+
+        assert_eq!(value(&harness, "Name"), "panorama", "busy save lost input");
+        assert!(!harness.state().wants_quit(), "an op in the body quit");
+    }
+}

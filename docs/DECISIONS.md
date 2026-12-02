@@ -2,6 +2,15 @@
 
 Agent-made technical and architectural choices; the user may override any of them. Entry format: what was chosen, why, what was rejected. Newest first. Split into `docs/decisions/<topic>.md` when this file grows.
 
+## 2026-12-02: background service (feat-029 to feat-034)
+
+Full design, rejected options and per-item logs: [background-service/DESIGN.md](background-service/DESIGN.md). In short:
+
+- **One owner process per user** holds the `App` for its whole life and calls `eframe::run_native` again for each window (eframe keeps its event loop for that). Launches find it through a Unix socket in `$XDG_RUNTIME_DIR/mdp` guarded by a lock file (std `File::try_lock`); one JSON line per request and reply. Without `XDG_RUNTIME_DIR` mdp runs alone as before (and doesn't listen for integrations). Rejected: a separate daemon plus GUI client (the window's state would die with it), hiding the window (unsupported on Wayland), D-Bus activation.
+- **Idle exit** after 15 minutes with the window closed, unless something is open or mdp owns the clipboard (arboard `SetExtLinux::wait()` per copy).
+- **Local endpoint** (feat-032): `tiny_http` on `127.0.0.1:47281`, only while Settings → Integrations → Browser integration is on; `POST /v1/has`, `POST /v1/save`, JSON in and out; the path sets the request's `op`, so a body can't turn a lookup into a launch or a quit. Every request needs `Authorization: Bearer <key>` (compared in constant time) and a `Host` of `127.0.0.1:<port>` or `localhost:<port>` (blocks DNS rebinding); no CORS headers, so web pages can't read replies. Statuses: 200 with a `Reply`, 400 bad JSON, 401 key, 403 Host, 404 anything else; bodies over 64 KiB are cut off. A thread per request waits for the app's reply on the same channel as launches, so the idle timer counts endpoint requests too. The owner keeps the listener in step with the setting every frame (and after each request while the window is closed); a failed bind is shown in Settings and retried only after switching off and on. Rejected: a hand-written HTTP parser (security-sensitive), always listening, an async server such as hyper or axum (a runtime for two routes; the app's threads are blocking).
+- **Key:** 32 bytes from `/dev/urandom` as hex, in the device config (`integration_key`), created the first time the switch goes on and kept when it goes off; New key replaces it and the running endpoint refuses the old one at once.
+
 ## 2026-12-01: search syntax (feat-025)
 
 - **Parser** (`mdp_core::search::parse`): a hand-written scan, no parser crate. Each term is an optional `-`/`~`, an optional keyword (`tag:`, `name:`, `url:`, `ext:`, `type:`), then a value up to whitespace, or up to the closing quote when a quote starts the value. The keyword and the quoted value are kept apart, so `"tag:x"` stays text. Terms become a `Field` (plain, phrase, name, tag, any tag, url, any url, url start, ext, type) and a `Mode` (must, not, any).
