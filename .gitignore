@@ -1,1 +1,4 @@
 target/
+# Saved third-party pages for integration work; not ours to publish
+docs/sample-*.html
+docs/sample-*_files/
