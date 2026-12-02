@@ -54,7 +54,7 @@ The default view, shown when the app opens.
 |---|---|
 | `cat` | Plain word, as above: fuzzy on the name (with extension), exact on a tag. |
 | `"py da"` | Exact substring of the file name with its extension (`happy dance.gif`), ignoring case. Folders, tags and links are not searched. |
-| `tag:cat` | One of the item's tags equals `cat`, ignoring case (not `cat_dance`). |
+| `tag:cat`, `#cat` | One of the item's tags equals `cat`, ignoring case (not `cat_dance`). `#` is short for `tag:` in every form (`#*`, `-#cat`, `~#cat`). |
 | `tag:*` | The item has at least one tag. |
 | `name:cat` | Fuzzy match on the name only; tags are ignored. |
 | `url:tenor.com` | The link contains the text, ignoring case. |
@@ -67,7 +67,7 @@ The default view, shown when the app opens.
 
 - Every term without `~` must match. No OR keyword, no parentheses, one `~` group per query.
 - Quotes work inside every form and always mean exact text: `name:"py da"` equals `"py da"`, `-"happy dance"` hides names containing it.
-- Keywords ignore case (`TAG:cat`). Full keywords only, no aliases. `*` works only as `tag:*` and `url:*`.
+- Keywords ignore case (`TAG:cat`). Full keywords only; the one short form is `#` for `tag:`. `*` works only as `tag:*` and `url:*`.
 - Broken syntax is never an error and shows no message:
   - an unclosed quote runs to the end of the text;
   - an empty keyword is ignored, so `tag: cat` is the plain word `cat`;

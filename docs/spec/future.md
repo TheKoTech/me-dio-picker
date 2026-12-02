@@ -7,7 +7,7 @@ Decided as "later", not open questions. Move an item into the relevant spec file
 - **Aliases**: maybe, if names prove insufficient.
 - **Drag and drop**: into the app (import) and out of it (to other apps).
 - **Re-encoding** on import and export: e.g. PNG → JPG at maximum compression and slowest speed, to save space locally and on upload.
-- **More search syntax** (after v1 in [gallery.md](gallery.md#search-syntax)): `#cat` as a short form of `tag:cat`; tag suggestions in the search box after `tag:` (like the editor's); dates, match highlighting and usage ranking.
+- **More search syntax** (after v1 in [gallery.md](gallery.md#search-syntax)): tag suggestions in the search box after `tag:` (like the editor's); dates, match highlighting and usage ranking.
 - **Folder paths in search** (e.g. `memes/cat`): worked out together with proper multi-folder support.
 - **Trash** for deletes: a managed trash subfolder or the system trash (undecided).
 - **Live folder watching** while the app is open.

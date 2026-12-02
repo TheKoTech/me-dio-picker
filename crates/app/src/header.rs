@@ -144,7 +144,7 @@ fn name_group(ui: &mut Ui, name: &mut NameInput, saved: &str, width: f32) -> Opt
 const SYNTAX: &[(&str, &str)] = &[
     ("cat", "Name (typos allowed) or exact tag"),
     ("\"py da\"", "Exact text in the file name"),
-    ("tag:cat", "Has the tag cat"),
+    ("tag:cat", "Has the tag cat (or #cat)"),
     ("tag:*", "Has any tag"),
     ("name:cat", "Name only, typos allowed"),
     ("url:tenor", "Link contains tenor"),

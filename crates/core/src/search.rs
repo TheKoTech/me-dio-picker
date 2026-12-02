@@ -106,7 +106,8 @@ fn parse(query: &str) -> Vec<Term> {
     terms
 }
 
-const KEYWORDS: [&str; 5] = ["tag:", "name:", "url:", "ext:", "type:"];
+/// `#` is short for `tag:` (spec).
+const KEYWORDS: [&str; 6] = ["tag:", "#", "name:", "url:", "ext:", "type:"];
 
 /// A token's leading `-` or `~` (or "") and its keyword, if any.
 fn prefix(token: &str) -> (&str, Option<&'static str>) {
@@ -130,8 +131,8 @@ fn term(op: &str, keyword: Option<&str>, value: &str, quoted: bool) -> Option<Te
         return None; // spec: an empty keyword, `-` or `~` is ignored
     }
     let field = match (keyword, quoted) {
-        (Some("tag:"), false) if value == "*" => Field::AnyTag,
-        (Some("tag:"), _) => Field::Tag,
+        (Some("tag:" | "#"), false) if value == "*" => Field::AnyTag,
+        (Some("tag:" | "#"), _) => Field::Tag,
         (Some("url:"), false) if value == "*" => Field::AnyUrl,
         (Some("url:"), _) => Field::Url,
         (Some("ext:"), _) => Field::Ext,
@@ -439,6 +440,10 @@ mod tests {
         );
         assert_eq!(find("~ext:gif ~ext:mp4 -tag:funny"), ["cat nap.MP4"]);
         assert_eq!(find("~tag:meme ~tag:funny tag:cat"), ["happy dance.gif"]);
+        assert_eq!(find("#CAT"), find("tag:cat"), "# is short for tag:");
+        assert_eq!(find("#*"), find("tag:*"));
+        assert_eq!(find("-#*"), find("-tag:*"));
+        assert_eq!(find("~#meme ~#funny #cat"), ["happy dance.gif"]);
         assert_eq!(
             find("~dgo"),
             ["dog.jpeg"],
@@ -451,7 +456,7 @@ mod tests {
         let items = library();
         let find = |q| find_full(q, &items);
         let all = find("");
-        assert_eq!(find("tag: - ~ \"\""), all, "empty keywords are ignored");
+        assert_eq!(find("tag: # - ~ \"\""), all, "empty keywords are ignored");
         assert_eq!(find("tag: dog"), ["dog.jpeg"], "space after the colon");
         assert_eq!(find("re:zero"), ["re zero.png"], "unknown keyword");
         assert_eq!(find("+dog"), ["dog.jpeg"], "+ is text");
