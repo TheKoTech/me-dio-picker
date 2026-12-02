@@ -40,7 +40,7 @@ How the code is laid out and who owns what. Product behaviour: [spec/](spec/READ
 
 ## Integrations
 
-`integrations/<site>/`: browser userscripts, the only place that knows sites ([integrations/README.md](../integrations/README.md)). `tenor/tenor.user.js`: the Tenor hover button. They talk to `service/http.rs` only.
+`integrations/<site>/`: browser userscripts, the only place that knows sites ([integrations/README.md](../integrations/README.md)). `shared/mdp.js`: the library every site script loads with `@require` (pinned to a commit): settings, endpoint calls, hover button. `tenor/tenor.user.js`: Tenor's item lookup and name. They talk to `service/http.rs` only.
 
 ## Ownership and data flow
 
