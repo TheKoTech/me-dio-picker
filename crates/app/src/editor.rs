@@ -2,6 +2,7 @@
 //! save, delete and leave. Edits library items and new ones being added. Spec: docs/spec/editor.md.
 
 use crate::anim::{Anim, Clock};
+use crate::suggest::{self, Suggestions};
 use crate::{pixel, theme};
 use eframe::egui::{self, Align2, Id, Key, Modifiers, Rect, Sense, TextEdit, pos2, vec2};
 use mdp_core::edit::{self, Edit};
@@ -19,9 +20,6 @@ const FORM_HEIGHT: f32 = 200.0;
 const LABEL_WIDTH: f32 = 60.0;
 /// Extra space below each form row, on top of egui's item spacing.
 const ROW_GAP: f32 = 4.0;
-const MAX_SUGGESTIONS: usize = 8;
-/// Height of one row in the suggestion list.
-const SUGGESTION: f32 = 11.0;
 
 /// What the app does after a frame of the editor.
 pub enum Outcome {
@@ -77,10 +75,7 @@ pub struct Editor {
     initial: [String; 3],
     /// Every tag in the library with its use count, for suggestions.
     library_tags: Vec<(String, usize)>,
-    /// Suggestion picked with the arrow keys.
-    picked: Option<usize>,
-    /// Esc closed the suggestions; they return when the tags text changes.
-    suggestions_hidden: bool,
+    suggestions: Suggestions,
     dialog: Option<Dialog>,
     /// Focus the dialog's safe button on the frame it opens.
     focus_dialog: bool,
@@ -160,8 +155,7 @@ impl Editor {
             url,
             original,
             library_tags: library.tag_counts(),
-            picked: None,
-            suggestions_hidden: false,
+            suggestions: Suggestions::default(),
             dialog: None,
             focus_dialog: false,
             error: None,
@@ -204,18 +198,17 @@ impl Editor {
     pub fn show(&mut self, ui: &mut egui::Ui, library: &mut Library) -> Outcome {
         let ctx = ui.ctx().clone();
         let tags_id = ui.scope_id().with("tags");
-        let suggestions = self.suggestions(&ctx, tags_id);
+        let suggestions = self.tag_suggestions(&ctx, tags_id);
         // Keys first, so the text inputs don't see them.
         if self.dialog.is_none() {
             let mut save = ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::S));
-            if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
-                // Spec: Esc closes the topmost overlay first.
-                if suggestions.is_empty() {
-                    return self.leave();
-                }
-                self.suggestions_hidden = true;
+            // Spec: Esc closes the topmost overlay first: the suggestions take it while open.
+            if let Some(tag) = self.suggestions.keys(&ctx, &suggestions) {
+                self.accept(&ctx, tags_id, tag);
             }
-            self.suggestion_keys(&ctx, tags_id, &suggestions);
+            if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+                return self.leave();
+            }
             // Spec: Enter in an input saves, like a web form (a picked suggestion took it above).
             save |= ctx.text_edit_focused() // not a button: Enter presses those
                 && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));
@@ -403,8 +396,7 @@ impl Editor {
             let edit = single(&mut self.tags).id(tags_id).hint_text("cat, funny");
             let resp = pixel::input(ui, edit, ui.available_width()).accessible_name("Tags");
             if resp.changed() {
-                self.suggestions_hidden = false;
-                self.picked = None;
+                self.suggestions.changed();
             }
             if focus_first && missing {
                 resp.request_focus();
@@ -439,7 +431,7 @@ impl Editor {
 
         if let Some(rect) = tags_rect
             && !suggestions.is_empty()
-            && let Some(tag) = self.suggestion_list(ui.ctx(), tags_id, rect, suggestions)
+            && let Some(tag) = self.suggestions.show(ui.ctx(), tags_id, rect, suggestions)
         {
             self.accept(ui.ctx(), tags_id, &tag);
         }
@@ -447,8 +439,8 @@ impl Editor {
     }
 
     /// Suggestions for the tag being typed (after the last comma), while the tags input has focus.
-    fn suggestions(&self, ctx: &egui::Context, tags_id: Id) -> Vec<String> {
-        if self.suggestions_hidden || !ctx.memory(|m| m.has_focus(tags_id)) {
+    fn tag_suggestions(&self, ctx: &egui::Context, tags_id: Id) -> Vec<String> {
+        if self.suggestions.hidden() || !ctx.memory(|m| m.has_focus(tags_id)) {
             return Vec::new();
         }
         let (done, typing) = self.tags.rsplit_once(',').unwrap_or(("", &self.tags));
@@ -456,31 +448,7 @@ impl Editor {
         // Spec: tags already on the item aren't suggested; the one being typed may complete.
         let typed = edit::parse_tags(typing);
         skip.retain(|t| !typed.contains(t));
-        search::suggest(typing, &self.library_tags, &skip, MAX_SUGGESTIONS)
-    }
-
-    /// Arrows pick a suggestion; Enter or Tab accepts the picked one.
-    fn suggestion_keys(&mut self, ctx: &egui::Context, tags_id: Id, suggestions: &[String]) {
-        if suggestions.is_empty() {
-            self.picked = None;
-            return;
-        }
-        let last = suggestions.len() - 1;
-        if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::ArrowDown)) {
-            self.picked = Some(self.picked.map_or(0, |p| (p + 1).min(last)));
-        }
-        if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::ArrowUp)) {
-            self.picked = self.picked.and_then(|p| p.checked_sub(1));
-        }
-        let Some(p) = self.picked.filter(|&p| p <= last) else {
-            return;
-        };
-        let accept = ctx.input_mut(|i| {
-            i.consume_key(Modifiers::NONE, Key::Enter) || i.consume_key(Modifiers::NONE, Key::Tab)
-        });
-        if accept {
-            self.accept(ctx, tags_id, &suggestions[p]);
-        }
+        search::suggest(typing, &self.library_tags, &skip, suggest::MAX)
     }
 
     /// Replace the tag being typed with `tag`, ready for the next one.
@@ -491,59 +459,8 @@ impl Editor {
         } else {
             format!("{done}, {tag}, ")
         };
-        self.picked = None;
         pixel::cursor_to_end(ctx, tags_id, &self.tags);
         ctx.memory_mut(|m| m.request_focus(tags_id));
-    }
-
-    /// The suggestion list under the tags input. Returns a clicked suggestion.
-    fn suggestion_list(
-        &self,
-        ctx: &egui::Context,
-        tags_id: Id,
-        input: Rect,
-        suggestions: &[String],
-    ) -> Option<String> {
-        let frame = Rect::from_min_size(
-            pos2(input.min.x - 6.0, input.max.y + 4.0),
-            vec2(
-                input.width() + 12.0,
-                SUGGESTION * suggestions.len() as f32 + 4.0,
-            ),
-        );
-        let mut clicked = None;
-        egui::Area::new(tags_id.with("suggestions"))
-            .order(egui::Order::Foreground)
-            .fixed_pos(frame.min)
-            .show(ctx, |ui| {
-                let p = ui.painter();
-                pixel::stepped_fill(p, frame, 2.0, theme::BG);
-                pixel::stepped_frame(p, frame, 2.0, theme::ACCENT);
-                for (n, tag) in suggestions.iter().enumerate() {
-                    let rect = Rect::from_min_size(
-                        frame.min + vec2(2.0, 2.0 + SUGGESTION * n as f32),
-                        vec2(frame.width() - 4.0, SUGGESTION),
-                    );
-                    let resp = ui.interact(rect, tags_id.with(n), Sense::CLICK);
-                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ListItem, true, tag));
-                    let hot = resp.hovered() || self.picked == Some(n);
-                    if hot {
-                        ui.painter().rect_filled(rect, 0.0, theme::ACCENT);
-                    }
-                    let color = if hot { theme::BG } else { theme::ACCENT };
-                    ui.painter().text(
-                        pos2(rect.min.x + 4.0, pixel::text_top(rect, theme::M)),
-                        Align2::LEFT_TOP,
-                        tag,
-                        theme::font(theme::M),
-                        color,
-                    );
-                    if resp.clicked() {
-                        clicked = Some(tag.clone());
-                    }
-                }
-            });
-        clicked
     }
 
     /// `id` is any id unique to the editor.

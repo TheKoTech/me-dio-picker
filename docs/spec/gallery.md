@@ -75,6 +75,14 @@ The default view, shown when the app opens.
   - a known keyword with an unknown value (`type:gifs`, `ext:txt` with no such files) finds nothing.
 - A `?` text button sits between the search box and Add (Tab: search, ?, Add). It opens a cheat sheet dialog: one row per form above with an example, text only (examples are not clickable). Esc or Close returns to the gallery with the search box focused and its text kept.
 
+### Tag suggestions
+
+- When the term at the cursor is a tag term (`#m`, `tag:m`, also after `-` or `~`: `-#m`, `~tag:m`), a list under the search box suggests library tags for it: up to 8, tags starting with the text first, then other matches (inside a tag, typos); most-used first among equals. `#m` → `meme`, `mine`, then `homework`. Plain words and other keywords get no list.
+- Tags already in the query's other tag terms are left out.
+- Keys as in the editor ([editor.md](editor.md)): arrows pick; Enter or Tab accepts the picked one (with nothing picked, Tab moves on as usual); a click accepts; Esc closes the list until the text changes.
+- Accepting replaces only the tag text of the term at the cursor, keeping its prefix (`-#m x` → `-#meme x`), adds a space after it unless one follows, and leaves the cursor after that space with the search box focused.
+- The grid keeps filtering by the exact text: a half-typed `#m` filters by the tag `m` until a suggestion is accepted.
+
 ## Actions
 
 | Input | Action |

@@ -79,12 +79,28 @@ pub fn confirm(
 
 /// Put the text cursor of input `id` at the end of `text`.
 pub fn cursor_to_end(ctx: &egui::Context, id: egui::Id, text: &str) {
+    cursor_to(ctx, id, text, text.len());
+}
+
+/// Put the cursor of text input `id` at byte `at` of its `text`.
+pub fn cursor_to(ctx: &egui::Context, id: egui::Id, text: &str, at: usize) {
     let mut state = egui::text_edit::TextEditState::load(ctx, id).unwrap_or_default();
-    let end = egui::text::CCursor::new(text.chars().count());
+    let at = egui::text::CCursor::new(text[..at].chars().count());
     state
         .cursor
-        .set_char_range(Some(egui::text_selection::CCursorRange::one(end)));
+        .set_char_range(Some(egui::text_selection::CCursorRange::one(at)));
     state.store(ctx, id);
+}
+
+/// Byte offset of the cursor in text input `id` showing `text`; `None` without a cursor.
+pub fn cursor(ctx: &egui::Context, id: egui::Id, text: &str) -> Option<usize> {
+    let state = egui::text_edit::TextEditState::load(ctx, id)?;
+    let chars = state.cursor.char_range()?.primary.index;
+    Some(
+        text.char_indices()
+            .nth(chars.into())
+            .map_or(text.len(), |(at, _)| at),
+    )
 }
 
 /// A dim frame with dim text in the middle, where media can't be shown ("missing image", "?")

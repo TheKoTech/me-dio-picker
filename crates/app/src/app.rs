@@ -11,6 +11,7 @@ use crate::gallery::Gallery;
 use crate::header::{self, NameInput, Press};
 use crate::service::{Found, Reply, Request};
 use crate::settings::{self, Settings};
+use crate::suggest::Suggestions;
 use crate::{pixel, theme};
 use eframe::egui::{self, Event, Id, Key, ViewportCommand};
 use mdp_core::clipboard::{Clipboard, Content};
@@ -58,6 +59,8 @@ pub struct App {
     /// The header's gallery name input.
     name: NameInput,
     query: String,
+    /// The search box's tag suggestions.
+    suggestions: Suggestions,
     /// Focus the search box (or Choose folder… on first start) next frame.
     focus_search: bool,
     cache_dir: Option<PathBuf>,
@@ -127,6 +130,7 @@ impl App {
         let mut app = Self {
             name: NameInput::new(""),
             query: String::new(),
+            suggestions: Suggestions::default(),
             focus_search: true,
             cache_dir,
             clipboard,
@@ -729,12 +733,18 @@ impl App {
             return;
         }
         let saved = self.saved_name();
+        let tags = || match &self.library {
+            Opening::Ready(g) => g.library().tag_counts(),
+            _ => Vec::new(),
+        };
         let gallery = (!matches!(self.library, Opening::Missing(_))).then(|| header::Gallery {
             name: &mut self.name,
             saved_name: &saved,
             query: &mut self.query,
             search_id,
             focus_search: focus,
+            suggestions: &mut self.suggestions,
+            tags: &tags,
         });
         let dialog_open = self.add_dialog.is_some() || self.help.is_some();
         let out = header::show(ui, gallery, dialog_open);

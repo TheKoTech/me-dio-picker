@@ -1,5 +1,5 @@
 //! Search for the gallery box: typo-tolerant over item names, strict over tags, plus the query
-//! syntax (keywords, quotes, `-`, `~`); and tag suggestions for the editor.
+//! syntax (keywords, quotes, `-`, `~`); and tag suggestions for the editor and the search box.
 //! Spec: docs/spec/gallery.md#search and #search-syntax, docs/spec/editor.md; why this
 //! algorithm: docs/DECISIONS.md, "fuzzy search" and "search syntax".
 //!
@@ -15,6 +15,7 @@
 //! other filters (`ext:`, `type:`, `url:`, `tag:*`) don't change the order.
 
 use crate::media::{self, Kind};
+use std::ops::Range;
 use std::path::Path;
 
 /// Score of a term that matches a tag or URL; name word scores are doubled to stay above it.
@@ -253,21 +254,56 @@ fn matches_exactly(term: &Term, item: &Item) -> bool {
 }
 
 /// Up to `max` of the library's `tags` (with their use counts) that match `query` with typos,
-/// most used first, leaving out `skip`. Nothing for an empty query.
+/// best match first (exact, then starts with, inside, typos; spec: docs/spec/editor.md), most
+/// used first among equals, leaving out `skip`. Nothing for an empty query.
 pub fn suggest(query: &str, tags: &[(String, usize)], skip: &[String], max: usize) -> Vec<String> {
     let query = words(query);
     if query.is_empty() {
         return Vec::new();
     }
-    let mut hits: Vec<&(String, usize)> = tags
+    let mut hits: Vec<(u32, &(String, usize))> = tags
         .iter()
-        .filter(|(tag, _)| !skip.contains(tag) && name_score(&query, &words(tag)).is_some())
+        .filter(|(tag, _)| !skip.contains(tag))
+        .filter_map(|t| name_score(&query, &words(&t.0)).map(|s| (s, t)))
         .collect();
-    hits.sort_by_key(|(_, uses)| std::cmp::Reverse(*uses));
+    hits.sort_by_key(|&(score, (_, uses))| std::cmp::Reverse((score, *uses)));
     hits.into_iter()
         .take(max)
-        .map(|(tag, _)| tag.clone())
+        .map(|(_, (tag, _))| tag.clone())
         .collect()
+}
+
+/// Suggestions for the gallery search box (docs/spec/gallery.md#tag-suggestions): when byte
+/// `cursor` of `query` is in the value of a `tag:` or `#` term (also after `-` or `~`), that
+/// value's byte range and [`suggest`]ions for it, leaving out the tags of the other tag terms.
+pub fn suggest_in_query(
+    query: &str,
+    cursor: usize,
+    tags: &[(String, usize)],
+    max: usize,
+) -> Option<(Range<usize>, Vec<String>)> {
+    let start = query[..cursor]
+        .trim_end_matches(|c: char| !c.is_whitespace())
+        .len();
+    let end = query[cursor..]
+        .find(char::is_whitespace)
+        .map_or(query.len(), |i| cursor + i);
+    let (op, keyword) = prefix(&query[start..end]);
+    let at = start + op.len() + keyword.filter(|k| matches!(*k, "tag:" | "#"))?.len();
+    if cursor < at || query[at..end].starts_with('"') {
+        return None;
+    }
+    let typed = query[at..end].to_lowercase();
+    let mut skip: Vec<String> = parse(query)
+        .into_iter()
+        .filter(|t| t.field == Field::Tag)
+        .map(|t| t.text)
+        .collect();
+    // The term being typed may complete to itself.
+    if let Some(i) = skip.iter().position(|t| *t == typed) {
+        skip.remove(i);
+    }
+    Some((at..end, suggest(&typed, tags, &skip, max)))
 }
 
 /// Every query word must match some word of the name.
@@ -541,6 +577,46 @@ mod tests {
             ["cat_dance", "cats"]
         );
         assert!(suggest(" ", &library, &[], 8).is_empty());
+    }
+
+    #[test]
+    fn suggestions_starting_with_the_text_come_first() {
+        let library = [
+            ("homework".to_string(), 9),
+            ("meme".to_string(), 2),
+            ("mine".to_string(), 1),
+        ];
+        assert_eq!(suggest("m", &library, &[], 8), ["meme", "mine", "homework"]);
+    }
+
+    #[test]
+    fn search_box_suggests_for_the_tag_term_at_the_cursor() {
+        let library = [
+            ("meme".to_string(), 2),
+            ("mine".to_string(), 1),
+            ("cat".to_string(), 1),
+        ];
+        let at = |query: &str, cursor| suggest_in_query(query, cursor, &library, 8);
+        assert_eq!(
+            at("#m", 2),
+            Some((1..2, vec!["meme".into(), "mine".into()]))
+        );
+        // In the middle of the query, after `-`, with the keyword spelled out.
+        assert_eq!(
+            at("x -TAG:m cat", 8),
+            Some((7..8, vec!["meme".into(), "mine".into()]))
+        );
+        assert_eq!(at("~#me y", 3).map(|s| s.0), Some(2..4));
+        // Tags of other tag terms aren't suggested; the one being typed may complete.
+        assert_eq!(at("#mine #m", 8).unwrap().1, ["meme"]);
+        assert_eq!(at("#meme", 5).unwrap().1, ["meme"]);
+        // Not a tag term, or the cursor before the tag text.
+        assert_eq!(at("m", 1), None);
+        assert_eq!(at("ext:m", 5), None);
+        assert_eq!(at("#m", 0), None);
+        assert_eq!(at("#m x", 4), None);
+        assert_eq!(at("#\"m", 3), None);
+        assert_eq!(at("#", 1).unwrap().1, Vec::<String>::new());
     }
 
     #[test]

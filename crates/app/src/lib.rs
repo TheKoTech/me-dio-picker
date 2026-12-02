@@ -10,6 +10,7 @@ mod header;
 mod pixel;
 pub mod service;
 mod settings;
+mod suggest;
 pub mod theme;
 
 pub use app::{App, Launch};

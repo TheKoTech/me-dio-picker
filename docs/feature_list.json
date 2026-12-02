@@ -336,6 +336,17 @@
       ],
       "status": "done",
       "evidence": "2026-12-02: node --check integrations/tenor/tenor.user.js ok (node 24.19.0). Selectors checked against the user's saved item page and fresh fetches of tenor.com/search/cat-gifs, an item page and a sticker page (DESIGN.md item 7 Log). Cargo checks not run: no Rust changed. Browser walkthrough not run by the agent: waits for the user's manual check (DESIGN.md item 7 Log).; user confirmed the manual checks on 2026-12-02 (\"All good and confirmed to work well\")"
+    },
+    {
+      "id": "feat-035",
+      "name": "Tag suggestions in the search box",
+      "description": "The search box suggests library tags for the #/tag: term at the cursor (also after - or ~); keys as in the editor; accepting replaces only that tag text. Suggestions (editor too) now rank starts-with first, then by use. Shared list widget crates/app/src/suggest.rs (docs/spec/gallery.md#tag-suggestions, editor.md)",
+      "dependencies": [
+        "feat-025",
+        "feat-009"
+      ],
+      "status": "done",
+      "evidence": "2026-12-02 on the workstation: cargo fmt --all --check ok; cargo clippy --workspace --all-targets -- -D warnings ok; cargo test --workspace ok, 0 failures. New: mdp_core search::tests suggestions_starting_with_the_text_come_first, search_box_suggests_for_the_tag_term_at_the_cursor; e2e tests/search.rs tag_terms_suggest_library_tags (#m suggests, ArrowDown+Enter accepts and filters the grid, click replaces a mid-query -tag: term and keeps focus, Esc closes the list and keeps the text). Editor suggestion test still passes on the shared widget. Waits for the user's manual check."
     }
   ]
 }

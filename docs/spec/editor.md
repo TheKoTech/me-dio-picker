@@ -42,7 +42,7 @@ A full view that replaces the gallery: a text Back button (an icon button once t
 | Tags | Comma-separated text, cleaned up on save ([library.md](library.md#items)) | Same |
 | URL | Text input; `http://` or `https://`, empty = none | Same |
 
-**Tag suggestions:** while typing in Tags, a list under the input suggests existing library tags for the tag being typed (after the last comma): typo-tolerant, most-used first, at most 8, without tags already on the item. Arrows pick one; Enter or Tab accepts the picked one (with nothing picked, Tab moves on as usual); a click accepts too; Esc closes the list.
+**Tag suggestions:** while typing in Tags, a list under the input suggests existing library tags for the tag being typed (after the last comma): typo-tolerant, tags starting with the text first (then inside a tag, then typos), most-used first among equals, at most 8, without tags already on the item. Arrows pick one; Enter or Tab accepts the picked one (with nothing picked, Tab moves on as usual); a click accepts too; Esc closes the list.
 
 **Missing file:** the media area shows the "missing image" placeholder and Name is disabled (there is no file to rename); Tags and URL can still be edited, and Delete removes the entry.
 

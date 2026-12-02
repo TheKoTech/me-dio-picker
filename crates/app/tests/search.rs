@@ -4,8 +4,10 @@
 
 mod common;
 
-use common::{FakeClipboard, place, settle, start, tab_back_to_search, tab_into_grid, wait_for};
-use eframe::egui::{Key, Role};
+use common::{
+    FakeClipboard, place, settle, start, tab_back_to_search, tab_into_grid, tag, wait_for,
+};
+use eframe::egui::{Key, Modifiers, Role};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
@@ -118,4 +120,80 @@ fn syntax_filters_and_the_cheat_sheet_keeps_the_query() {
     let search = harness.get_by_label("Search");
     assert!(search.is_focused(), "search box not focused");
     assert_eq!(search.value().as_deref(), Some("cat -ext:gif"));
+}
+
+fn suggested(harness: &Harness<mdp::App>, tag: &str) -> bool {
+    harness
+        .query_by_role_and_label(Role::ListItem, tag)
+        .is_some()
+}
+
+#[test]
+fn tag_terms_suggest_library_tags() {
+    let tmp = tempfile::tempdir().unwrap();
+    let library = tmp.path().join("library");
+    place("tall.gif", &library.join("tall.gif"));
+    place("wide.png", &library.join("wide.png"));
+    place("square.jpg", &library.join("square.jpg"));
+    tag(&library, "tall", &["meme"]);
+    tag(&library, "wide", &["mine"]);
+    tag(&library, "square", &["cat"]);
+    let mut harness = start(library, FakeClipboard::default());
+    wait_for(&mut harness, "tall");
+
+    // Section: `#m` suggests the tags starting with m; arrow down and Enter accept the first
+    harness.get_by_label("Search").type_text("#m");
+    settle(&mut harness);
+    assert!(suggested(&harness, "meme"), "meme not suggested");
+    assert!(suggested(&harness, "mine"), "mine not suggested");
+    assert!(!suggested(&harness, "cat"), "cat suggested for #m");
+    harness.key_press(Key::ArrowDown);
+    harness.key_press(Key::Enter);
+    settle(&mut harness);
+    assert_eq!(
+        harness.get_by_label("Search").value().as_deref(),
+        Some("#meme "),
+        "suggestion not accepted"
+    );
+    assert!(!suggested(&harness, "mine"), "list still open");
+    assert!(shown(&harness, "tall"), "the meme item is hidden");
+    assert!(
+        !shown(&harness, "wide"),
+        "the grid ignores the accepted tag"
+    );
+
+    // Section: a click replaces the tag term at the cursor, mid-query, keeping its `-`
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    harness.get_by_label("Search").type_text("-tag:m x");
+    settle(&mut harness);
+    assert!(!suggested(&harness, "meme"), "suggested for a plain word");
+    harness.key_press(Key::ArrowLeft);
+    harness.key_press(Key::ArrowLeft);
+    settle(&mut harness);
+    harness
+        .get_by_role_and_label(Role::ListItem, "mine")
+        .click();
+    settle(&mut harness);
+    assert_eq!(
+        harness.get_by_label("Search").value().as_deref(),
+        Some("-tag:mine x"),
+        "the term at the cursor was not replaced"
+    );
+    assert!(
+        harness.get_by_label("Search").is_focused(),
+        "the click took focus from search"
+    );
+
+    // Section: Esc closes the list and keeps the text
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    harness.get_by_label("Search").type_text("#m");
+    settle(&mut harness);
+    harness.key_press(Key::Escape);
+    settle(&mut harness);
+    assert!(!suggested(&harness, "meme"), "Esc left the list open");
+    assert_eq!(
+        harness.get_by_label("Search").value().as_deref(),
+        Some("#m"),
+        "Esc changed the text"
+    );
 }

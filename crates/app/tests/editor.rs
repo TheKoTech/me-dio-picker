@@ -3,13 +3,11 @@
 
 mod common;
 
-use common::{FakeClipboard, place, settle, start, wait_for};
+use common::{FakeClipboard, place, settle, start, tag, wait_for};
 use eframe::egui::{Key, Modifiers, Role};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use mdp_core::edit;
 use mdp_core::library::Library;
-use std::path::Path;
 
 fn open_with_right_click(harness: &mut Harness<mdp::App>, tile: &str) {
     harness
@@ -29,18 +27,6 @@ fn retype(harness: &mut Harness<mdp::App>, label: &str, text: &str) {
     harness.key_press_modifiers(Modifiers::COMMAND, Key::A);
     harness.get_by_label(label).type_text(text);
     settle(harness);
-}
-
-/// Give a library item tags before the app starts.
-fn tag(root: &Path, name: &str, tags: &[&str]) {
-    let mut library = Library::open(root).unwrap();
-    let i = library.items().iter().position(|i| i.name == name).unwrap();
-    let edit = edit::Edit {
-        name: name.into(),
-        tags: tags.iter().map(|t| t.to_string()).collect(),
-        url: None,
-    };
-    library.save(i, &edit).unwrap();
 }
 
 #[test]

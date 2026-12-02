@@ -2,10 +2,13 @@
 //! with Save (docs/spec/galleries.md#header-name-input), the switcher and Settings; row 2: search,
 //! `?` (the search syntax cheat sheet, docs/spec/gallery.md#search-syntax) and Add. Folders isn't built yet: disabled with a "Not yet" tooltip (disabled buttons aren't
 //! focusable, so Tab skips it). Shortcuts: Ctrl+N Add, Ctrl+, Settings, Ctrl+O switcher.
+//! The search box suggests tags for a `#` or `tag:` term (docs/spec/gallery.md#tag-suggestions).
 
+use crate::suggest::{self, Suggestions};
 use crate::{pixel, theme};
 use eframe::egui::{self, Id, Key, Modifiers, Response, Ui};
-use mdp_core::config;
+use mdp_core::{config, search};
+use std::ops::Range;
 
 const GAP: f32 = 4.0;
 /// Widest the name input gets.
@@ -46,6 +49,9 @@ pub struct Gallery<'a> {
     pub query: &'a mut String,
     pub search_id: Id,
     pub focus_search: bool,
+    pub suggestions: &'a mut Suggestions,
+    /// Every library tag with its use count; called only while a tag term is being typed.
+    pub tags: &'a dyn Fn() -> Vec<(String, usize)>,
 }
 
 pub struct Out {
@@ -88,6 +94,12 @@ pub fn show(ui: &mut Ui, gallery: Option<Gallery>, dialog_open: bool) -> Out {
     pixel::row(ui, |ui| {
         let buttons = pixel::button_width(ui, "?") + GAP + pixel::button_width(ui, "Add");
         let width = ui.available_width() - buttons - GAP;
+        let (range, mut list) = tag_suggestions(ui.ctx(), &g);
+        // Keys first, so the input doesn't see them.
+        if let Some(tag) = g.suggestions.keys(ui.ctx(), &list).map(str::to_owned) {
+            accept(ui.ctx(), g.search_id, g.query, range.clone(), &tag);
+            list.clear();
+        }
         let edit = egui::TextEdit::singleline(g.query)
             .id(g.search_id)
             // Spec: Enter in the search box does nothing (egui would drop focus).
@@ -98,8 +110,18 @@ pub fn show(ui: &mut Ui, gallery: Option<Gallery>, dialog_open: bool) -> Out {
                     .color(theme::DIM),
             );
         let search = pixel::input(ui, edit, width).accessible_name("Search");
+        if search.changed() {
+            g.suggestions.changed();
+        }
         if g.focus_search {
             search.request_focus();
+        }
+        if !list.is_empty()
+            && let Some(tag) = g
+                .suggestions
+                .show(ui.ctx(), g.search_id, search.rect, &list)
+        {
+            accept(ui.ctx(), g.search_id, g.query, range, &tag);
         }
         ui.add_space(GAP);
         let help = pixel::button(ui, "?", true)
@@ -114,6 +136,31 @@ pub fn show(ui: &mut Ui, gallery: Option<Gallery>, dialog_open: bool) -> Out {
         }
     });
     Out { press, switcher }
+}
+
+/// While the search box has focus, the tag term at its cursor (its tag text's byte range) and
+/// the suggestions for it.
+fn tag_suggestions(ctx: &egui::Context, g: &Gallery) -> (Range<usize>, Vec<String>) {
+    if g.suggestions.hidden() || !ctx.memory(|m| m.has_focus(g.search_id)) {
+        return Default::default();
+    }
+    pixel::cursor(ctx, g.search_id, g.query)
+        .and_then(|cursor| search::suggest_in_query(g.query, cursor, &(g.tags)(), suggest::MAX))
+        .unwrap_or_default()
+}
+
+/// Replace the tag text at `range` of the query with `tag` and a space; the cursor goes after them.
+fn accept(ctx: &egui::Context, id: Id, query: &mut String, range: Range<usize>, tag: &str) {
+    let space = if query[range.end..].starts_with(char::is_whitespace) {
+        ""
+    } else {
+        " "
+    };
+    query.replace_range(range.clone(), &format!("{tag}{space}"));
+    let after = range.start + tag.len();
+    let after = after + query[after..].chars().next().map_or(0, char::len_utf8);
+    pixel::cursor_to(ctx, id, query, after);
+    ctx.memory_mut(|m| m.request_focus(id));
 }
 
 /// The name input and Save. Returns `SaveName` on Save or Enter.

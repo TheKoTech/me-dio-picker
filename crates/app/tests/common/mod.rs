@@ -162,3 +162,15 @@ pub fn tab_back_to_search(harness: &mut Harness<mdp::App>) {
     harness.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::Tab);
     settle(harness);
 }
+
+/// Give a library item tags before the app starts.
+pub fn tag(root: &Path, name: &str, tags: &[&str]) {
+    let mut library = mdp_core::library::Library::open(root).unwrap();
+    let i = library.items().iter().position(|i| i.name == name).unwrap();
+    let edit = mdp_core::edit::Edit {
+        name: name.into(),
+        tags: tags.iter().map(|t| t.to_string()).collect(),
+        url: None,
+    };
+    library.save(i, &edit).unwrap();
+}
