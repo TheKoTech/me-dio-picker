@@ -304,8 +304,8 @@
       "dependencies": [
         "feat-030"
       ],
-      "status": "testing",
-      "evidence": "2026-12-02: cargo fmt --all --check ok; cargo clippy --workspace --all-targets -- -D warnings ok; cargo test --workspace ok (18 binaries, 0 failures), incl. service::tests should_exit table and tests/service.rs one_mdp_per_user (handoff, stale socket, owner exit, 8 simultaneous launches -> one owner; both fail without the lock or stale-socket removal). Binary smoke run with temp XDG_* folders and no display (--service, second --service, unknown gallery, usage, --quit). Waiting for the user's manual check with a real window (DESIGN.md item 4 Log)."
+      "status": "done",
+      "evidence": "2026-12-02: cargo fmt --all --check ok; cargo clippy --workspace --all-targets -- -D warnings ok; cargo test --workspace ok (18 binaries, 0 failures), incl. service::tests should_exit table and tests/service.rs one_mdp_per_user (handoff, stale socket, owner exit, 8 simultaneous launches -> one owner; both fail without the lock or stale-socket removal). Binary smoke run with temp XDG_* folders and no display (--service, second --service, unknown gallery, usage, --quit). Waiting for the user's manual check with a real window (DESIGN.md item 4 Log).; user confirmed the manual checks on 2026-12-02 (\"All good and confirmed to work well\")"
     },
     {
       "id": "feat-032",
@@ -314,8 +314,8 @@
       "dependencies": [
         "feat-031"
       ],
-      "status": "testing",
-      "evidence": "2026-12-02: cargo fmt --all --check ok; cargo clippy --workspace --all-targets -- -D warnings ok; cargo test --workspace ok (18 binaries, 0 failures), incl. tests/service.rs endpoint::integrations_reach_the_app_only_with_the_key_and_a_local_host (real listener on port 0: 401 no/wrong key, 403 other Host, 404, 400 bad JSON, has found/not_found, op in body ignored, save opened then busy with input kept, new key refuses the old one) and tests/settings.rs the_browser_integration_key_is_made_once_and_can_be_copied_or_replaced. Both fail with the Host check, the path-set op or the key creation broken (checked). Owner glue (start/stop listener with the switch) not automated: it would bind the real port; waits for the user's manual check (DESIGN.md item 5 Log)."
+      "status": "done",
+      "evidence": "2026-12-02: cargo fmt --all --check ok; cargo clippy --workspace --all-targets -- -D warnings ok; cargo test --workspace ok (18 binaries, 0 failures), incl. tests/service.rs endpoint::integrations_reach_the_app_only_with_the_key_and_a_local_host (real listener on port 0: 401 no/wrong key, 403 other Host, 404, 400 bad JSON, has found/not_found, op in body ignored, save opened then busy with input kept, new key refuses the old one) and tests/settings.rs the_browser_integration_key_is_made_once_and_can_be_copied_or_replaced. Both fail with the Host check, the path-set op or the key creation broken (checked). Owner glue (start/stop listener with the switch) not automated: it would bind the real port; waits for the user's manual check (DESIGN.md item 5 Log).; user confirmed the manual checks on 2026-12-02 (\"All good and confirmed to work well\")"
     },
     {
       "id": "feat-033",
@@ -324,8 +324,8 @@
       "dependencies": [
         "feat-032"
       ],
-      "status": "testing",
-      "evidence": "2026-12-02: cargo fmt --all --check ok; cargo clippy --workspace --all-targets -- -D warnings ok; cargo test --workspace ok (18 binaries, 0 failures), incl. service::link::tests (link parsing), service::systemd::tests (install/remove into temp folders with recorded commands; exe quoting), config 0600 check, and tests/service.rs started_by_systemd::mdp_started_on_demand_answers_on_the_sockets_systemd_passed (systemd-socket-activate starts the real binary with temp env: has over the passed port, --quit over the passed control socket, socket file kept; checked failing with the socket removed). Smoke run of --link with temp folders. Real install and xdg-open not run by the agent: waits for the user's manual check (DESIGN.md item 6 Log)."
+      "status": "done",
+      "evidence": "2026-12-02: cargo fmt --all --check ok; cargo clippy --workspace --all-targets -- -D warnings ok; cargo test --workspace ok (18 binaries, 0 failures), incl. service::link::tests (link parsing), service::systemd::tests (install/remove into temp folders with recorded commands; exe quoting), config 0600 check, and tests/service.rs started_by_systemd::mdp_started_on_demand_answers_on_the_sockets_systemd_passed (systemd-socket-activate starts the real binary with temp env: has over the passed port, --quit over the passed control socket, socket file kept; checked failing with the socket removed). Smoke run of --link with temp folders. Real install and xdg-open not run by the agent: waits for the user's manual check (DESIGN.md item 6 Log).; user confirmed the manual checks on 2026-12-02 (\"All good and confirmed to work well\")"
     },
     {
       "id": "feat-034",
@@ -334,8 +334,8 @@
       "dependencies": [
         "feat-033"
       ],
-      "status": "testing",
-      "evidence": "2026-12-02: node --check integrations/tenor/tenor.user.js ok (node 24.19.0). Selectors checked against the user's saved item page and fresh fetches of tenor.com/search/cat-gifs, an item page and a sticker page (DESIGN.md item 7 Log). Cargo checks not run: no Rust changed. Browser walkthrough not run by the agent: waits for the user's manual check (DESIGN.md item 7 Log)."
+      "status": "done",
+      "evidence": "2026-12-02: node --check integrations/tenor/tenor.user.js ok (node 24.19.0). Selectors checked against the user's saved item page and fresh fetches of tenor.com/search/cat-gifs, an item page and a sticker page (DESIGN.md item 7 Log). Cargo checks not run: no Rust changed. Browser walkthrough not run by the agent: waits for the user's manual check (DESIGN.md item 7 Log).; user confirmed the manual checks on 2026-12-02 (\"All good and confirmed to work well\")"
     }
   ]
 }

@@ -2,10 +2,10 @@
 
 ## Status
 
-Level: executing
+Level: done (items 1-7; item 8 deferred)
 Checkpoints: facts (user waived concept and file plan on 2026-12-02: "carry on unless blockers or a change of plans")
 Approved: facts 2026-12-02
-Next action: none until the user's manual checks of items 4-7; item 8 waits for folder moves (feat-026).
+Next action: none. User confirmed items 4-7 by hand on 2026-12-02. Item 8 waits for folder moves (feat-026).
 
 ## Decisions
 
